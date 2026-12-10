@@ -268,6 +268,21 @@ const accInvested = (a, upto) => a.contributions.filter(c => !upto || c.date <= 
 const netWorth = upto => S.accounts.reduce((x, a) => x + accValue(a, upto), 0);
 
 /* ---------- Componentes ---------- */
+// Datas sempre no formato português (dd/mm/aaaa), independentemente da língua do browser.
+const fmtDate = v => { if (!v) return '—'; const [y, m, d] = v.split('-').map(Number); return `${pad(d)}/${pad(m)}/${y}`; };
+const dateIn = (name, v) => `<span class="dpick"><span class="dlabel">${fmtDate(v)}</span><input type="date" name="${name}" value="${v || ''}" aria-label="Data"></span>`;
+const monthIn = (name, v, opt = false) => {
+  const cy = +curYM().slice(0, 4), [y, m] = v ? ymParts(v) : [cy, 0];
+  const years = []; for (let i = cy - 5; i <= cy + 10; i++) years.push(i); if (!years.includes(y)) years.push(y);
+  return `<span class="mpick"><select class="mm">${opt ? `<option value="" ${!v ? 'selected' : ''}>—</option>` : ''}${MESES.map((n, i) => `<option value="${i + 1}" ${m === i + 1 ? 'selected' : ''}>${n[0].toUpperCase() + n.slice(1)}</option>`).join('')}</select><select class="my">${years.sort((a, b) => a - b).map(x => `<option ${x === y ? 'selected' : ''}>${x}</option>`).join('')}</select><input type="hidden" name="${name}" value="${v || ''}"></span>`;
+};
+document.addEventListener('input', e => { const i = e.target; if (i.matches?.('.dpick input')) i.previousElementSibling.textContent = fmtDate(i.value); }, true);
+document.addEventListener('change', e => {
+  const i = e.target; if (i.matches?.('.dpick input')) i.previousElementSibling.textContent = fmtDate(i.value);
+  const box = i.closest?.('.mpick'); if (box) { const mm = box.querySelector('.mm').value, yy = box.querySelector('.my').value; box.querySelector('input[type=hidden]').value = mm ? `${yy}-${pad(+mm)}` : ''; }
+}, true);
+document.addEventListener('click', e => { const i = e.target; if (i.matches?.('.dpick input') && i.showPicker) { try { i.showPicker(); } catch (err) { } } });
+
 const field = (label, inner) => `<label class="f"><span>${label}</span>${inner}</label>`;
 const bar = (v, max, cls = '') => `<div class="bar ${cls}${max > 0 && v > max && cls !== 'pou' ? ' over' : ''}"><i style="width:${max > 0 ? Math.min(100, v / max * 100) : 0}%"></i></div>`;
 // Seletor de mês: setas mudam o ano; os meses ficam em bolinhas para saltar diretamente.
@@ -310,7 +325,7 @@ function wireTypeCat(f) {
     if (c && (c.kind === 'receita') !== inc) f.elements.categoryId.value = firstCat(f.elements.type.value);
   }));
 }
-const SPLITS = [[1, 'Só eu'], [2, '÷ 2'], [3, '÷ 3'], [4, '÷ 4']];
+const SPLITS = [[1, 'Eu'], [2, '/ 2'], [3, '/ 3'], [4, '/ 4']];
 const splitSeg = sel => `<div class="f"><span>Dividir</span><div class="seg" style="margin:0">${SPLITS.map(([v, l]) => `<label><input type="radio" name="split" value="${v}" ${+sel === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div><div class="mute splitHint"></div></div>`;
 function wireSplit(f, totalName = 'amount', label = 'A tua parte') {
   const up = () => { const n = +f.elements.split.value || 1, t = num(f.elements[totalName].value); f.querySelector('.splitHint').innerHTML = n > 1 && t ? `Total ${fmt(t)} → ${label.toLowerCase()}: <b>${fmt(t / n)}</b>` : ''; };
@@ -484,13 +499,13 @@ function openBulk() {
   const defDate = vm === curYM() ? todayStr() : `${vm}-15`;
   const body = `<div class="mute">Cola uma lista, uma coisa por linha. Ex.: <i>jantar douro 63+75</i>, <i>gasolina 65,37</i>, <i>Casa 800</i>. Se a linha começar por uma data (15/11), é usada essa data.</div>
     ${field('Lista', '<textarea name="text" rows="8" placeholder="continente 78+14+45\ngas 54,27\nvodafone 44,48"></textarea>')}
-    <div class="f2">${field('Data dos movimentos', `<input type="date" name="date" value="${defDate}">`)}<label class="f"><span>Somas (63+75)</span><select name="sep"><option value="1">Um movimento por valor</option><option value="0">Juntar num só</option></select></label></div>
+    <div class="f2">${field('Data dos movimentos', dateIn('date', defDate))}<label class="f"><span>Somas (63+75)</span><select name="sep"><option value="1">Um movimento por valor</option><option value="0">Juntar num só</option></select></label></div>
     ${splitSeg(lastSplit())}
     <button type="button" class="btn pri wide" data-m="read">Ler lista</button>
     <div id="bulkPrev"></div>`;
   let rows = [];
   const f = openModal({
-    title: 'Adicionar vários', body, submitLabel: 'Adicionar todos',
+    title: 'Lista', body, submitLabel: 'Adicionar todos',
     handlers: {
       read(b, f) {
         const date = f.elements.date.value || defDate, m = date.slice(0, 7);
@@ -536,12 +551,12 @@ function openBulk() {
 
 function vMovMonth() {
   const s = summary(vm);
-  if (!s.items.length) return `${msw()}<button class="btn wide" data-act="bulk">+ Adicionar vários (colar lista)</button><div class="empty">Sem movimentos neste mês.<br>Usa o botão + para adicionar.</div>`;
-  let h = msw() + `<button class="btn wide" data-act="bulk" style="margin:0 0 6px">+ Adicionar vários (colar lista)</button><div class="card"><div class="grid2" style="margin:0"><div class="stat"><small>Ganho</small><b class="pos">${fmt(s.income)}</b></div><div class="stat"><small>Saídas</small><b>${fmt(s.consumo + s.poupanca)}</b></div></div></div>`;
+  if (!s.items.length) return `${msw()}<button class="btn wide" data-act="bulk">+ Lista</button><div class="empty">Sem movimentos neste mês.<br>Usa o botão + para adicionar.</div>`;
+  let h = msw() + `<button class="btn wide" data-act="bulk" style="margin:0 0 6px">+ Lista</button><div class="card"><div class="grid2" style="margin:0"><div class="stat"><small>Ganho</small><b class="pos">${fmt(s.income)}</b></div><div class="stat"><small>Saídas</small><b>${fmt(s.consumo + s.poupanca)}</b></div></div></div>`;
   let day = '';
   for (const it of s.items) {
     if (it.date !== day) { if (day) h += '</div>'; day = it.date; h += `<div class="day">${dateLabel(day)}</div><div class="card" style="padding:2px 14px">`; }
-    h += `<button class="row" data-act="item" data-id="${it.id}"><div class="l"><div>${esc(it.note || catName(it.categoryId))}${it.src === 'r' ? (it.pending ? `<span class="tag fut">${it.future ? 'previsão' : 'por confirmar'}</span>` : '<span class="tag">fixo</span>') : ''}</div><div class="mute">${esc(catName(it.categoryId))}${it.tripId ? ` · ${esc(S.trips.find(x => x.id === it.tripId)?.name || '')}` : ''}</div></div><div class="r">${amt(it)}${it.split > 1 ? `<div class="mute" style="font-weight:500">÷${it.split} de ${fmt(it.total ?? it.amount * it.split)}</div>` : ''}</div></button>`;
+    h += `<button class="row" data-act="item" data-id="${it.id}"><div class="l"><div>${esc(it.note || catName(it.categoryId))}${it.src === 'r' ? (it.pending ? `<span class="tag fut">${it.future ? 'previsão' : 'por confirmar'}</span>` : '<span class="tag">fixo</span>') : ''}</div><div class="mute">${esc(catName(it.categoryId))}${it.tripId ? ` · ${esc(S.trips.find(x => x.id === it.tripId)?.name || '')}` : ''}</div></div><div class="r">${amt(it)}${it.split > 1 ? `<div class="mute" style="font-weight:500">/${it.split} de ${fmt(it.total ?? it.amount * it.split)}</div>` : ''}</div></button>`;
   }
   return h + '</div>';
 }
@@ -588,12 +603,12 @@ function openPlanEdit(id, kind) {
   const body = `<div class="seg">${[['save', 'Juntar dinheiro'], ['spend', 'Gasto planeado']].map(([v, l]) => `<label><input type="radio" name="kind" value="${v}" ${d.kind === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
     <div class="mute">${L('Para juntar um valor e o manter de parte (fundo de emergência, entrada da casa).', 'Para uma despesa grande com data. O valor entra como gasto previsto nesse mês e muda a previsão do ano.')}</div>
     ${field('Nome', `<input name="name" value="${esc(d.name)}" data-save-ph="ex.: Fundo de emergência" data-spend-ph="ex.: Viagem à China">`)}
-    <div class="f2">${lab('Quanto queres juntar (€)', 'Quanto vai custar (€)', moneyIn('target', d.target))}${lab('Até quando', 'Mês do gasto', `<input type="month" name="end" value="${d.end}">`)}</div>
+    <div class="f2">${lab('Quanto queres juntar (€)', 'Quanto vai custar (€)', moneyIn('target', d.target))}${lab('Até quando', 'Mês do gasto', monthIn('end', d.end))}</div>
     <div class="only-spend">${field('Categoria onde vais registar os gastos', catSelect('categoryId', d.categoryId, { newOpt: false, none: true }))}
       ${field('Ou a viagem onde vais juntar os gastos', tripSelect(d.tripId || '').replace('<option value="__new">+ Nova viagem…</option>', ''))}
       <div class="mute">Assim, o que gastares nessa categoria ou viagem é descontado do valor previsto, sem contar duas vezes.</div>
       <div class="sec-h" style="margin-top:14px">Pôr dinheiro de parte (opcional)</div></div>
-    <div class="f2">${lab('Começar a juntar em', 'Começar a pôr de parte em', `<input type="month" name="start" value="${d.start}">`)}${lab('Já tenho (€)', 'Já tenho de parte (€)', moneyIn('initial', d.initial))}</div>
+    <div class="f2">${lab('Começar a juntar em', 'Começar a pôr de parte em', monthIn('start', d.start))}${lab('Já tenho (€)', 'Já tenho de parte (€)', moneyIn('initial', d.initial))}</div>
     <div class="only-save">${field('Rentabilidade anual estimada (%)', `<input name="annualReturn" inputmode="decimal" placeholder="0 se for dinheiro parado" value="${d.annualReturn === '' ? '' : String(d.annualReturn).replace('.', ',')}">`)}</div>`;
   const f = openModal({
     title: p ? 'Editar goal' : 'New goal', body,
@@ -625,7 +640,7 @@ function openPlan(id) {
   const sim = m => { const v = c.fv(m); return `Com <b>${fmt0(m)}</b>/mês chegas a <b>${fmt0(v)}</b> em ${ymShort(p.end)}: <b class="${v >= p.target ? 'pos' : 'neg'}">${v >= p.target ? `sobram ${fmt0(v - p.target)}` : `faltam ${fmt0(p.target - v)}`}</b>.`; };
   const entries = `<div class="card"><h3>${spend ? 'Dinheiro posto de parte' : 'Entradas no goal'}</h3>
       ${spend ? `<div class="mute">Opcional. Regista aqui o que vais guardando para este gasto.</div>` : ''}
-      <div class="f2">${field('Valor (€)', moneyIn('c_amount', ''))}${field('Data', `<input type="date" name="c_date" value="${todayStr()}">`)}</div>
+      <div class="f2">${field('Valor (€)', moneyIn('c_amount', ''))}${field('Data', dateIn('c_date', todayStr()))}</div>
       <button type="button" class="btn pri wide" data-m="add">+ Registar entrada</button>
       ${p.initial ? `<div class="kv" style="margin-top:8px"><span>Valor inicial</span><b>${fmt(p.initial)}</b></div>` : ''}
       ${[...p.contributions].sort((a, b) => b.date.localeCompare(a.date)).map(x => `<div class="kv"><span>${dateLabel(x.date)} ${x.date.slice(0, 4)}</span><span><b style="color:var(--ink)">${fmt(x.amount)}</b> <button type="button" class="btn small danger" data-m="rm" data-id="${x.id}">✕</button></span></div>`).join('')}
@@ -741,7 +756,7 @@ function vSettings() {
     <button class="btn" data-act="example">Carregar exemplo</button><button class="btn danger" data-act="reset">Apagar tudo</button></div>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
   </details>
-  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 19</div>`;
+  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 20</div>`;
 }
 
 /* ---------- Formulários ---------- */
@@ -750,11 +765,11 @@ function openTx(id) {
   const d = t || { type: 'expense', amount: '', categoryId: firstCat('expense'), date: vm === curYM() ? todayStr() : `${vm}-01`, note: '', planId: '', tripId: '', split: lastSplit() };
   const body = typeSeg(d.type) + field('Valor total (€)', moneyIn('amount', t ? (t.total ?? t.amount) : '', true)) + splitSeg(d.split || 1) + field('Categoria', catSelect('categoryId', d.categoryId)) + newCatFields()
     + field('Viagem (opcional)', tripSelect(d.tripId)) + `<div class="newtrip" hidden>${field('Nome da nova viagem', '<input name="nt_name" placeholder="ex.: Douro, Budapeste">')}</div>`
-    + `<div class="f2">${field('Data', `<input type="date" name="date" value="${d.date}">`)}${field('Nota', `<input name="note" value="${esc(d.note)}" placeholder="opcional">`)}</div>`
+    + `<div class="f2">${field('Data', dateIn('date', d.date))}${field('Nota', `<input name="note" value="${esc(d.note)}" placeholder="opcional">`)}</div>`
     + (S.plans.length ? field('Associar a um goal (opcional)', `<select name="planId"><option value="">— nenhum —</option>${S.plans.map(p => `<option value="${p.id}" ${p.id === d.planId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>`) : '');
   const f = openModal({
     title: t ? 'Editar movimento' : 'Novo movimento', body,
-    extra: t ? '<button type="button" class="danger" data-m="del">Apagar</button>' : '<button type="button" data-m="bulk">Vários de uma vez</button>',
+    extra: t ? '<button type="button" class="danger" data-m="del">Apagar</button>' : '<button type="button" data-m="bulk">Lista</button>',
     handlers: { bulk() { openBulk(); }, del() { if (confirm('Apagar este movimento?')) { S.transactions = S.transactions.filter(x => x !== t); closeModal(); commit(); } } },
     submit(fd) {
       const amount = num(fd.amount);
@@ -781,7 +796,7 @@ function openRec(id, month) {
     + field('Valor total (€) — no caso de variar, é a estimativa inicial', moneyIn('amount', d.amount)) + splitSeg(d.split || 1)
     + field('Categoria', catSelect('categoryId', d.categoryId)) + newCatFields()
     + `<div class="f2">${field('Frequência', `<select name="freq">${Object.entries(FREQ).map(([k, v]) => `<option value="${k}" ${+k === d.freq ? 'selected' : ''}>${v}</option>`).join('')}</select>`)}${field('Dia do mês', `<input name="day" inputmode="numeric" value="${d.day}">`)}</div>`
-    + `<div class="f2">${field('Começa em', `<input type="month" name="start" value="${d.start}">`)}${field('Termina em (opcional)', `<input type="month" name="end" value="${d.end || ''}">`)}</div>`
+    + `<div class="f2">${field('Começa em', monthIn('start', d.start))}${field('Termina em (opcional)', monthIn('end', d.end || '', true))}</div>`
     + `<div class="f"><span>Meses em que não há (todos os anos)</span><div class="offm">${MESES.map((n, k) => `<label><input type="checkbox" name="off" value="${k + 1}" ${(d.offMonths || []).includes(k + 1) ? 'checked' : ''}><span>${n.slice(0, 3)}</span></label>`).join('')}</div><div class="mute">Ex.: propinas que não se pagam no verão.</div></div>`
     + (r && r.skips.length ? `<div class="mute">Meses saltados: ${r.skips.map(ymShort).join(', ')} <button type="button" class="btn small" data-m="unskip">Repor</button></div>` : '');
   const f = openModal({
@@ -861,9 +876,9 @@ function openAcc(id) {
   const body = `<div class="kv"><span>Valor atual</span><b>${fmt(v)}</b></div>
     ${isInv ? `<div class="kv"><span>Total investido</span><b>${fmt(i)}</b></div><div class="kv"><span>Ganho</span><b class="${v - i >= 0 ? 'pos' : 'neg'}">${fmt(v - i)}${i ? ` (${((v - i) / i * 100).toFixed(1).replace('.', ',')}%)` : ''}</b></div>` : ''}
     <div class="card"><h3>Atualizar</h3>
-      <div class="f2">${field('Valor de hoje (€)', moneyIn('s_value', ''))}${field('Data', `<input type="date" name="s_date" value="${todayStr()}">`)}</div>
+      <div class="f2">${field('Valor de hoje (€)', moneyIn('s_value', ''))}${field('Data', dateIn('s_date', todayStr()))}</div>
       <button type="button" class="btn pri wide" data-m="snap">Atualizar valor</button>
-      ${isInv ? `<div class="f2" style="margin-top:10px">${field('Dinheiro que meti (€)', moneyIn('c_amount', ''))}${field('Data', `<input type="date" name="c_date" value="${todayStr()}">`)}</div>
+      ${isInv ? `<div class="f2" style="margin-top:10px">${field('Dinheiro que meti (€)', moneyIn('c_amount', ''))}${field('Data', dateIn('c_date', todayStr()))}</div>
       <button type="button" class="btn wide" data-m="contrib">+ Registar investimento</button>` : ''}
     </div>
     <div class="card"><h3>Histórico</h3>${hist.map(x => `<div class="kv"><span>${dateLabel(x.date)} ${x.date.slice(0, 4)} · ${x.k === 's' ? 'valor' : 'investido'}</span><span><b style="color:var(--ink)">${fmt(x.k === 's' ? x.value : x.amount)}</b> <button type="button" class="btn small danger" data-m="rm" data-id="${x.id}" data-k="${x.k}">✕</button></span></div>`).join('') || '<div class="mute">Sem registos.</div>'}</div>`;
