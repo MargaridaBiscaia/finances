@@ -164,7 +164,7 @@ details.card[open] summary::after{transform:rotate(-90deg)}
 .mbar>button:not(.mlabel){background:none;border:0;font-size:24px;width:44px;height:40px;border-radius:10px;cursor:pointer;color:var(--pri)}
 .mlabel{display:flex;align-items:center;gap:6px;background:none;border:0;font-weight:700;font-size:17px;color:var(--ink);cursor:pointer;padding:8px 12px;border-radius:10px}
 .mlabel>span:first-child{text-transform:capitalize}
-.mlabel:hover,.msel.open .mlabel{background:var(--pri-soft)}
+.mlabel:hover,.msel.open .mlabel{background:var(--hl)}
 .caret{font-size:12px;color:var(--mute)}
 .mcal{border-top:1px solid var(--line);padding:10px 12px 12px;text-align:center}
 .ycal{display:flex;align-items:center;justify-content:center;gap:24px;margin-bottom:8px}
@@ -177,3 +177,14 @@ details.card[open] summary::after{transform:rotate(-90deg)}
 .mgrid button.on{background:var(--pri);border-color:var(--pri);color:var(--on-pri)}
 .mgrid button.on.now::after{background:var(--on-pri)}
 .mlabel>span:first-child{white-space:nowrap}
+:root{--hl:color-mix(in srgb,var(--k-des) 28%,transparent)}
+@media (hover:hover){
+  .mbar>button:not(.mlabel):hover,.ycal button:hover,.msw button:hover,.yrow button:hover{background:var(--hl)}
+  .mgrid button:not(.on):hover{background:var(--hl);border-color:color-mix(in srgb,var(--k-des) 50%,transparent)}
+  .row:hover{background:color-mix(in srgb,var(--k-des) 12%,transparent)}
+  .btn:not(.pri):hover,.actions button:not(.pri):hover,.x:hover{background:var(--hl)}
+  .seg span:hover{background:color-mix(in srgb,var(--k-des) 18%,transparent)}
+  .seg input:checked+span:hover{background:var(--pri)}
+  #tabs button:hover{color:var(--ink)}
+  .pal:hover{border-color:var(--k-des)}
+}
