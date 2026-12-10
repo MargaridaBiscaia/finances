@@ -153,10 +153,11 @@ details.card[open] summary::after{transform:rotate(-90deg)}
 .yseg{display:flex;align-items:center;gap:4px;margin:8px 0}
 .yseg>button{background:none;border:0;font-size:26px;width:34px;height:40px;color:var(--pri);cursor:pointer}
 .gsum{border-bottom:1px solid var(--line);padding:6px 0}
-.gsum summary{display:flex;justify-content:space-between;cursor:pointer;list-style:none;font-size:15px;padding:4px 0}
+.gsum summary{display:flex;flex-wrap:wrap;justify-content:space-between;cursor:pointer;list-style:none;font-size:15px;padding:4px 0}
+.gsum summary .bar{flex-basis:100%;margin-top:6px}
 .gsum summary::-webkit-details-marker{display:none}
-.gsum summary span::before{content:'› ';color:var(--mute)}
-.gsum[open] summary span::before{content:'⌄ '}
+.gsum summary>span::before{content:'▸';display:inline-block;width:14px;color:var(--mute);transition:transform .15s}
+.gsum[open] summary>span::before{content:'▾'}
 #tabs svg.fill{fill:currentColor;stroke:none}
 #tabs button:not(.on) svg.fill{opacity:.85}
 .msel{background:var(--card);border:1px solid var(--line);border-radius:var(--r);margin:6px 0;overflow:hidden}
