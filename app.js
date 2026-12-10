@@ -940,7 +940,7 @@ function vSettings() {
     <button class="btn" data-act="example">Carregar exemplo</button><button class="btn danger" data-act="reset">Apagar tudo</button></div>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
   </details>
-  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 31</div>`;
+  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 32</div>`;
 }
 
 /* ---------- Formulários ---------- */
@@ -1084,26 +1084,28 @@ function openAcc(id) {
   const last = accLastDate(a), mv = [];
   for (let m = curYM(), k = 0; k < 3; k++, m = addM(m, -1)) for (const it of monthItems(m)) if (it.date <= todayStr() && ((it.accountId || defAcc()) === a.id || it.toAccountId === a.id)) mv.push(it);
   const body = `<div class="kv"><span>Saldo estimado</span><b>${fmt(v)}</b></div>
-    <div class="mute">${last ? `Último valor que registaste: ${fmt(a.snapshots.find(x => x.date === last).value)} a ${dateLabel(last)}. O saldo soma os movimentos desde essa data.` : 'Ainda não registaste o saldo desta conta. Escreve o valor de hoje em "Atualizar" e, a partir daí, a app vai somando os movimentos.'}${defAcc() === a.id ? ' <b>Conta predefinida.</b>' : ''}</div>
+    <div class="mute">${last ? `Último valor que registaste: ${fmt(a.snapshots.filter(x => x.date === last).at(-1).value)} a ${dateLabel(last)}. O saldo soma os movimentos desde essa data.` : 'Ainda não registaste o saldo desta conta. Escreve o valor de hoje em "Atualizar" e, a partir daí, a app vai somando os movimentos.'}${defAcc() === a.id ? ' <b>Conta predefinida.</b>' : ''}</div>
     ${a.rate ? `<div class="kv"><span>Juros (${String(a.rate).replace('.', ',')}%/ano, IRS ${String(a.tax ?? 28).replace('.', ',')}%)</span><b class="pos">≈ ${fmt(interestEst(a, addM(curYM(), 1)))}/mês</b></div>` : ''}
     ${isInv && i ? `<div class="kv"><span>Total investido</span><b>${fmt(i)}</b></div><div class="kv"><span>Ganho</span><b class="${v - i >= 0 ? 'pos' : 'neg'}">${fmt(v - i)}${i ? ` (${((v - i) / i * 100).toFixed(1).replace('.', ',')}%)` : ''}</b></div>` : ''}
     <div class="card"><h3>Atualizar</h3>
+      <div class="mute">Vê o saldo no banco e escreve-o aqui. A app estima ${fmt(v)} para hoje.</div><div class="recon mute"></div>
       <div class="f2">${field('Valor de hoje (€)', moneyIn('s_value', ''))}${field('Data', dateIn('s_date', todayStr()))}</div>
       <button type="button" class="btn pri wide" data-m="snap">Atualizar valor</button>
       ${isInv ? `<div class="f2" style="margin-top:10px">${field('Dinheiro que meti (€)', moneyIn('c_amount', ''))}${field('Data', dateIn('c_date', todayStr()))}</div>
       <button type="button" class="btn wide" data-m="contrib">+ Registar investimento</button>` : ''}
     </div>
     ${mv.length ? `<div class="card"><h3>Movimentos recentes</h3>${mv.sort((x, y) => y.date.localeCompare(x.date)).slice(0, 15).map(it => `<div class="kv"><span>${dateLabel(it.date)} · ${esc(it.note || catName(it.categoryId))}</span><b class="${it.type === 'income' || it.toAccountId === a.id ? 'pos' : ''}">${it.type === 'income' || it.toAccountId === a.id ? '+' : '−'}${fmt(it.amount)}</b></div>`).join('')}</div>` : ''}
-    <div class="card"><h3>Valores registados</h3>${hist.map(x => `<div class="kv"><span>${dateLabel(x.date)} ${x.date.slice(0, 4)} · ${x.k === 's' ? 'valor' : 'investido'}</span><span><b style="color:var(--ink)">${fmt(x.k === 's' ? x.value : x.amount)}</b> <button type="button" class="btn small danger" data-m="rm" data-id="${x.id}" data-k="${x.k}">✕</button></span></div>`).join('') || '<div class="mute">Sem registos.</div>'}</div>`;
-  openModal({
+    <div class="card"><h3>Valores registados</h3><div class="mute">Quando registas o saldo real, a app mostra a diferença face ao que estimava. Uma diferença grande quer dizer que falta registar (ou está repetido) algum movimento.</div>${hist.map(x => `<div class="kv"><span>${dateLabel(x.date)} ${x.date.slice(0, 4)} · ${x.k === 's' ? 'valor' : 'investido'}${x.k === 's' && x.diff != null ? ` <span class="${Math.abs(x.diff) < 1 ? 'pos' : 'warn'}">(${Math.abs(x.diff) < 1 ? 'bateu certo' : `diferença ${x.diff > 0 ? '+' : '−'}${fmt(Math.abs(x.diff))}`})</span>` : ''}</span><span><b style="color:var(--ink)">${fmt(x.k === 's' ? x.value : x.amount)}</b> <button type="button" class="btn small danger" data-m="rm" data-id="${x.id}" data-k="${x.k}">✕</button></span></div>`).join('') || '<div class="mute">Sem registos.</div>'}</div>`;
+  const fA = openModal({
     title: a.name, body, extra: '<button type="button" data-m="edit">Editar conta</button>',
     handlers: {
       edit() { openAccEdit(a.id); },
-      snap(b, f) { if (f.elements.s_value.value.trim() === '') { alert('Indica o valor.'); return; } a.snapshots.push({ id: uid(), at: Date.now(), date: f.elements.s_date.value || todayStr(), value: r2(num(f.elements.s_value.value)) }); save(); render(); openAcc(a.id); },
+      snap(b, f) { if (f.elements.s_value.value.trim() === '') { alert('Indica o valor.'); return; } const date = f.elements.s_date.value || todayStr(), value = r2(num(f.elements.s_value.value)), had = a.snapshots.length > 0, est = accValue(a, date); a.snapshots.push({ id: uid(), at: Date.now(), date, value, diff: had ? r2(value - est) : null }); save(); render(); openAcc(a.id); },
       contrib(b, f) { const x = num(f.elements.c_amount.value); if (!x) { alert('Indica o valor.'); return; } a.contributions.push({ id: uid(), date: f.elements.c_date.value || todayStr(), amount: r2(x) }); save(); render(); openAcc(a.id); },
       rm(b) { const k = b.dataset.k === 's' ? 'snapshots' : 'contributions'; a[k] = a[k].filter(x => x.id !== b.dataset.id); save(); render(); openAcc(a.id); }
     }
   });
+  fA.elements.s_value.addEventListener('input', e => { const x = num(e.target.value), d = r2(x - v); fA.querySelector('.recon').innerHTML = e.target.value.trim() ? (Math.abs(d) < 1 ? '<span class="pos">Bate certo com a app.</span>' : `Diferença de <b class="warn">${d > 0 ? '+' : '−'}${fmt(Math.abs(d))}</b> face ao que a app estima.`) : ''; });
 }
 
 function openCat(id, groupId) {

@@ -157,3 +157,5 @@ details.card[open] summary::after{transform:rotate(-90deg)}
 .gsum summary::-webkit-details-marker{display:none}
 .gsum summary span::before{content:'› ';color:var(--mute)}
 .gsum[open] summary span::before{content:'⌄ '}
+#tabs svg.fill{fill:currentColor;stroke:none}
+#tabs button:not(.on) svg.fill{opacity:.85}
