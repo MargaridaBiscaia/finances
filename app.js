@@ -138,7 +138,7 @@ function normalize(s) {
   const b = baseState();
   for (const k of ['groups', 'categories', 'recurring', 'transactions', 'plans', 'accounts']) if (!Array.isArray(s[k])) s[k] = k === 'groups' || k === 'categories' ? b[k] : [];
   s.rules = Object.assign({ necessidade: 50, desejo: 30, poupanca: 20 }, s.rules || {});
-  s.recurring.forEach(r => { r.skips = r.skips || []; r.freq = +r.freq || 1; r.actuals = r.actuals || {}; r.variable = !!r.variable; });
+  s.recurring.forEach(r => { r.skips = r.skips || []; r.freq = +r.freq || 1; r.actuals = r.actuals || {}; r.variable = !!r.variable; r.offMonths = r.offMonths || []; });
   s.theme = Object.assign({ color: '', appName: 'Piggle' }, s.theme || {});
   // Só se guardam cores escolhidas pela pessoa; as predefinidas vêm do CSS (e mudam com o modo escuro).
   const keep = (o, def) => Object.fromEntries(Object.entries(o || {}).filter(([k, v]) => v && !OLD_DEFAULTS.includes(v.toLowerCase()) && v.toLowerCase() !== def[k]));
@@ -172,7 +172,7 @@ function monthItems(m) {
   for (const r of S.recurring) {
     if (!r.start) continue;
     const d = diffM(r.start, m);
-    if (d < 0 || (r.end && diffM(m, r.end) < 0) || d % (r.freq || 1) || r.skips.includes(m)) continue;
+    if (d < 0 || (r.end && diffM(m, r.end) < 0) || d % (r.freq || 1) || r.skips.includes(m) || r.offMonths.includes(+m.slice(5))) continue;
     const real = r.variable ? r.actuals[m] : undefined, pending = r.variable && real == null;
     out.push({ id: `r:${r.id}:${m}`, rid: r.id, date: `${m}-${pad(Math.min(r.day || 1, 28))}`, type: r.type, amount: pending ? estimate(r, m) : (real ?? r.amount), categoryId: r.categoryId, note: r.name, src: 'r', pending, future: diffM(curYM(), m) > 0 });
   }
@@ -610,6 +610,7 @@ function openRec(id, month) {
     + field('Categoria', catSelect('categoryId', d.categoryId)) + newCatFields()
     + `<div class="f2">${field('Frequência', `<select name="freq">${Object.entries(FREQ).map(([k, v]) => `<option value="${k}" ${+k === d.freq ? 'selected' : ''}>${v}</option>`).join('')}</select>`)}${field('Dia do mês', `<input name="day" inputmode="numeric" value="${d.day}">`)}</div>`
     + `<div class="f2">${field('Começa em', `<input type="month" name="start" value="${d.start}">`)}${field('Termina em (opcional)', `<input type="month" name="end" value="${d.end || ''}">`)}</div>`
+    + `<div class="f"><span>Meses em que não há (todos os anos)</span><div class="offm">${MESES.map((n, k) => `<label><input type="checkbox" name="off" value="${k + 1}" ${(d.offMonths || []).includes(k + 1) ? 'checked' : ''}><span>${n.slice(0, 3)}</span></label>`).join('')}</div><div class="mute">Ex.: propinas que não se pagam no verão.</div></div>`
     + (r && r.skips.length ? `<div class="mute">Meses saltados: ${r.skips.map(ymShort).join(', ')} <button type="button" class="btn small" data-m="unskip">Repor</button></div>` : '');
   const f = openModal({
     title: r ? 'Editar fixo' : 'Novo fixo', body,
@@ -626,7 +627,7 @@ function openRec(id, month) {
       if (!fd.start) { alert('Indica o mês de início.'); return false; }
       if (fd.end && diffM(fd.start, fd.end) < 0) { alert('O fim tem de ser depois do início.'); return false; }
       const categoryId = resolveCat(fd); if (!categoryId) return false;
-      const o = { name: fd.name.trim(), type: fd.type, amount: r2(amount), categoryId, freq: +fd.freq, day: Math.min(31, Math.max(1, Math.round(num(fd.day)) || 1)), start: fd.start, end: fd.end || null, variable: fd.variable === '1' };
+      const o = { offMonths: [...f.querySelectorAll('input[name=off]:checked')].map(x => +x.value), name: fd.name.trim(), type: fd.type, amount: r2(amount), categoryId, freq: +fd.freq, day: Math.min(31, Math.max(1, Math.round(num(fd.day)) || 1)), start: fd.start, end: fd.end || null, variable: fd.variable === '1' };
       if (r) Object.assign(r, o); else S.recurring.push({ id: uid(), skips: [], actuals: {}, ...o });
       commit();
     }

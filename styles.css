@@ -130,3 +130,9 @@ details.card[open] summary::after{transform:rotate(-90deg)}
 .mpills button.now::after{content:'';position:absolute;bottom:5px;left:50%;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--pri)}
 .mpills button.on{background:var(--pri);color:var(--on-pri);border-color:var(--pri);transform:scale(1.08);box-shadow:0 3px 10px color-mix(in srgb,var(--pri) 35%,transparent)}
 .mpills button.on.now::after{background:var(--on-pri)}
+.offm{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.offm input{display:none}
+.offm span{display:block;text-align:center;padding:7px 0;border-radius:99px;border:1px solid var(--line);background:var(--card);font-size:13px;font-weight:600;text-transform:capitalize;cursor:pointer}
+.offm input:checked+span{background:var(--neg);border-color:var(--neg);color:#fff;text-decoration:line-through}
+.f input,.f select{min-width:0;max-width:100%}
+.f2>*{min-width:0}
