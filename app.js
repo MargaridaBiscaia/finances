@@ -167,8 +167,11 @@ const catName = id => cat(id)?.name || 'Sem categoria';
 // Juros de uma conta: saldo no fim do mês anterior × taxa anual / 12, menos a retenção de IRS.
 const interestEst = (a, m) => {
   if (!a || !a.rate) return 0;
+  const rNet = a.rate / 100 / 12 * (1 - (a.tax ?? 28) / 100), ahead = diffM(curYM(), m);
+  // Meses futuros: o saldo de hoje cresce com os juros de cada mês até lá (ficam na conta a render).
+  if (ahead > 0) return r2(accValue(a) * Math.pow(1 + rNet, ahead) * rNet);
   const end = `${addM(m, -1)}-31`, base = a.snapshots.some(x => x.date <= end) ? accValue(a, end) : accValue(a);
-  return r2(base * a.rate / 100 / 12 * (1 - (a.tax ?? 28) / 100));
+  return r2(base * rNet);
 };
 function estimate(r, m) {
   if (r.interestOf) return interestEst(S.accounts.find(a => a.id === r.interestOf), m);
@@ -799,7 +802,7 @@ function vSettings() {
     <button class="btn" data-act="example">Carregar exemplo</button><button class="btn danger" data-act="reset">Apagar tudo</button></div>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
   </details>
-  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 25</div>`;
+  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 26</div>`;
 }
 
 /* ---------- Formulários ---------- */
