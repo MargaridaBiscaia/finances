@@ -1,7 +1,7 @@
 {
-  "name": "Finanças",
-  "short_name": "Finanças",
-  "lang": "pt-PT",
+  "name": "Finances",
+  "short_name": "Finances",
+  "lang": "en",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
