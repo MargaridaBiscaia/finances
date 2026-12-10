@@ -97,7 +97,7 @@ function exampleState() {
 
 function load() {
   try { const raw = localStorage.getItem(KEY); if (raw) return normalize(JSON.parse(raw)); } catch (e) { console.error(e); }
-  return baseState();
+  return normalize(baseState());
 }
 // Nomes antigos (versão inglesa e primeira versão PT) → nomes atuais. Categorias que ficam com o mesmo nome são fundidas.
 const RENAME_GROUPS = { 'Income': 'Rendimentos', 'Home': 'Casa', 'Food': 'Alimentação', 'Transport': 'Transporte', 'Health': 'Saúde e bem-estar', 'Subscriptions': 'Subscrições', 'Leisure': 'Lazer', 'Travel': 'Viagens', 'Education': 'Educação', 'Savings & investing': 'Poupança e investimento' };
@@ -286,10 +286,10 @@ document.addEventListener('click', e => { const i = e.target; if (i.matches?.('.
 const field = (label, inner) => `<label class="f"><span>${label}</span>${inner}</label>`;
 const bar = (v, max, cls = '') => `<div class="bar ${cls}${max > 0 && v > max && cls !== 'pou' ? ' over' : ''}"><i style="width:${max > 0 ? Math.min(100, v / max * 100) : 0}%"></i></div>`;
 // Seletor de mês: setas mudam o ano; os meses ficam em bolinhas para saltar diretamente.
-const msw = () => {
+const msw = (one = false) => {
   const [y, m] = ymParts(vm), cur = curYM();
   return `<div class="msw2"><div class="yrow"><button data-act="yprevm" aria-label="Ano anterior">‹</button><span>${y}${diffM(cur, vm) > 0 ? '<span class="tag fut">previsão</span>' : ''}</span><button data-act="ynextm" aria-label="Ano seguinte">›</button></div>
-    <div class="mpills">${MESES.map((n, i) => { const ym = `${y}-${pad(i + 1)}`; return `<button data-act="setm" data-m="${ym}" class="${ym === vm ? 'on' : ''} ${ym === cur ? 'now' : ''} ${diffM(cur, ym) > 0 ? 'futm' : ''}">${n.slice(0, 3)}</button>`; }).join('')}</div></div>`;
+    <div class="mpills${one ? ' one' : ''}">${MESES.map((n, i) => { const ym = `${y}-${pad(i + 1)}`; return `<button data-act="setm" data-m="${ym}" class="${ym === vm ? 'on' : ''} ${ym === cur ? 'now' : ''} ${diffM(cur, ym) > 0 ? 'futm' : ''}">${n.slice(0, 3)}</button>`; }).join('')}</div></div>`;
 };
 const amt = (it) => `<span class="${it.type === 'income' ? 'pos' : ''}">${it.type === 'income' ? '+' : '−'}${fmt(it.amount)}</span>`;
 
@@ -681,7 +681,8 @@ function vWealth() {
 function vAnnual() {
   const yf = yearForecast(fy), oa = occAverage(), cur = curYM();
   const noPlan = yf.poupado + yf.planned;
-  let h = `<div class="msw"><button data-act="yprev" aria-label="Ano anterior">‹</button><span>${fy}</span><button data-act="ynext" aria-label="Ano seguinte">›</button></div>
+  const cy = +cur.slice(0, 4);
+  let h = `<div class="seg">${[...new Set([cy - 1, cy, cy + 1, fy])].sort((x, z) => x - z).map(y => `<label><input type="radio" name="fyear" value="${y}" ${fy === y ? 'checked' : ''} data-act="setfy"><span>${y}</span></label>`).join('')}</div>
   <div class="card hero"><h3>Poupança prevista em ${fy}</h3><div class="big ${yf.poupado >= 0 ? 'pos' : 'neg'}">${fmt0(yf.poupado)}</div>
     <div class="mute">${yf.income ? `${pct(yf.poupado / yf.income * 100)} do que vais ganhar` : ''}${yf.planned ? ` · sem os gastos planeados seriam ${fmt0(noPlan)}` : ''}</div>
     <div class="grid2"><div class="stat"><small>Ganho previsto</small><b>${fmt0(yf.income)}</b></div><div class="stat"><small>Gastos previstos</small><b>${fmt0(yf.gastos)}</b></div>
@@ -695,20 +696,21 @@ function vAnnual() {
   return h;
 }
 function vMonthly() {
-  const cur = curYM(), nw = netWorth(), prev = netWorth(`${addM(cur, -1)}-31`);
+  const cur = curYM(), isCur = vm === cur, upto = isCur ? null : `${vm}-31`, fut = diffM(cur, vm) > 0;
+  const nw = netWorth(upto), prevM = addM(vm, -1), prev = netWorth(`${prevM}-31`);
   const totInv = S.accounts.filter(a => a.kind === 'investimento');
-  const inv = totInv.reduce((x, a) => x + accInvested(a), 0), invV = totInv.reduce((x, a) => x + accValue(a), 0);
-  let h = `<div class="card hero"><h3>Total (contas, poupanças e investimentos)</h3><div class="big">${fmt(nw)}</div>
-    <div class="mute">${nw - prev >= 0 ? '+' : '−'}${fmt0(Math.abs(nw - prev))} desde o fim de ${MESES[+addM(cur, -1).slice(5) - 1]}</div>
+  const inv = totInv.reduce((x, a) => x + accInvested(a, upto), 0), invV = totInv.reduce((x, a) => x + accValue(a, upto), 0);
+  let h = msw(true) + (fut ? `<div class="note">Ainda não há valores para meses futuros. Para veres o que se prevê, usa o separador Anual.</div>` : '') + `<div class="card hero"><h3>Total ${isCur ? 'hoje' : `no fim de ${MESES[+vm.slice(5) - 1]} ${vm.slice(0, 4)}`}</h3><div class="big">${fmt(nw)}</div>
+    <div class="mute">${nw - prev >= 0 ? '+' : '−'}${fmt0(Math.abs(nw - prev))} desde o fim de ${MESES[+prevM.slice(5) - 1]}</div>
     ${totInv.length ? `<div class="grid2"><div class="stat"><small>Investido</small><b>${fmt0(inv)}</b></div><div class="stat"><small>Ganho dos investimentos</small><b class="${invV - inv >= 0 ? 'pos' : 'neg'}">${fmt0(invV - inv)}${inv ? ` (${((invV - inv) / inv * 100).toFixed(1).replace('.', ',')}%)` : ''}</b></div></div>` : ''}</div>`;
   h += `<div class="card" style="padding:2px 14px">` + (S.accounts.map(a => {
-    const v = accValue(a), i = accInvested(a), last = accLastDate(a);
+    const v = accValue(a, upto), i = accInvested(a, upto), last = accLastDate(a);
     return `<button class="row" data-act="acc" data-id="${a.id}"><div class="l"><div><b>${esc(a.name)}</b></div><div class="mute">${ACC[a.kind]}${last ? ` · atualizado a ${dateLabel(last)}` : ' · sem valor'}</div></div>
       <div class="r">${fmt0(v)}${a.kind === 'investimento' && i ? `<div class="${v - i >= 0 ? 'pos' : 'neg'}" style="font-size:13px">${v - i >= 0 ? '+' : '−'}${fmt0(Math.abs(v - i))}</div>` : ''}</div></button>`;
   }).join('') || '<div class="empty">Ainda não tens contas.</div>') + '</div>';
   h += `<button class="btn pri wide" data-act="new-acc">+ Nova conta</button>`;
   if (S.accounts.length) {
-    const rows = []; for (let i = 0; i < 12; i++) { const m = addM(cur, -i); rows.push([m, netWorth(`${m}-31`)]); }
+    const end = fut ? cur : vm, rows = []; for (let i = 0; i < 12; i++) { const m = addM(end, -i); rows.push([m, netWorth(`${m}-31`)]); }
     const max = Math.max(...rows.map(r => r[1]), 1);
     h += `<div class="card"><h3>Evolução (fim de cada mês)</h3>${rows.map(([m, v]) => `<div class="rule" style="margin:8px 0"><div class="hd"><span style="text-transform:capitalize">${ymShort(m)}</span><b>${fmt0(v)}</b></div>${bar(v, max, 'pou')}</div>`).join('')}</div>`;
   }
@@ -756,7 +758,7 @@ function vSettings() {
     <button class="btn" data-act="example">Carregar exemplo</button><button class="btn danger" data-act="reset">Apagar tudo</button></div>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
   </details>
-  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 21</div>`;
+  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 22</div>`;
 }
 
 /* ---------- Formulários ---------- */
@@ -1067,6 +1069,8 @@ function render() {
   $('#title').textContent = view === 'home' ? (S.theme.appName || TITLES.home) : TITLES[view];
   $('#fab').hidden = !(view === 'home' || view === 'mov');
   $('#main').innerHTML = { home: vHome, mov: vMov, plans: vPlans, wealth: vWealth, settings: vSettings }[view]();
+  const pills = $('.mpills.one'), on = pills && pills.querySelector('.on');
+  if (on) pills.scrollLeft = on.offsetLeft - (pills.clientWidth - on.offsetWidth) / 2;
 }
 
 document.addEventListener('click', e => {
@@ -1083,6 +1087,7 @@ document.addEventListener('click', e => {
     case 'mmode': movMode = b.value; render(); break;
     case 'trip': openTrip(id); break;
     case 'new-trip': { const n = prompt('Nome da viagem (ex.: Douro, Budapeste)'); if (n && n.trim()) { S.trips.push({ id: uid(), name: n.trim() }); commit(); } break; }
+    case 'setfy': fy = +b.value; render(); break;
     case 'yprev': fy--; render(); break;
     case 'ynext': fy++; render(); break;
     case 'annual': fy = +b.dataset.y; wealthMode = 'anual'; view = 'wealth'; render(); window.scrollTo(0, 0); break;
@@ -1106,8 +1111,8 @@ document.addEventListener('click', e => {
     case 'edit-palette': openPaletteEdit(id); break;
     case 'export': exportData(); break;
     case 'import': $('#importFile').click(); break;
-    case 'example': if (confirm('Substituir os dados atuais por dados de exemplo?')) { S = exampleState(); vm = curYM(); openSection = ''; commit(); view = 'home'; render(); } break;
-    case 'reset': if (confirm('Apagar todos os dados? Esta ação não se pode desfazer. Exporta primeiro se quiseres guardar.')) { S = baseState(); vm = curYM(); commit(); } break;
+    case 'example': if (confirm('Substituir os dados atuais por dados de exemplo?')) { S = normalize(exampleState()); vm = curYM(); openSection = ''; commit(); view = 'home'; render(); } break;
+    case 'reset': if (confirm('Apagar todos os dados? Esta ação não se pode desfazer. Exporta primeiro se quiseres guardar.')) { S = normalize(baseState()); vm = curYM(); commit(); } break;
   }
 });
 document.addEventListener('input', e => { if (e.target.name === 'custom') { e.target.form.querySelectorAll('input[name=color]').forEach(x => x.checked = false); } });

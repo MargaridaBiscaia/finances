@@ -147,3 +147,6 @@ details.card[open] summary::after{transform:rotate(-90deg)}
 .mpick{display:grid;grid-template-columns:1.4fr 1fr;gap:6px}
 .f>.mpick{display:grid;margin:0;color:var(--ink);font-size:16px}
 .f>.dpick{display:block;margin:0;color:var(--ink);font-size:16px}
+.mpills.one{position:relative;display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;padding:6px 6px 4px}
+.mpills.one::-webkit-scrollbar{display:none}
+.mpills.one button{flex:0 0 46px}
