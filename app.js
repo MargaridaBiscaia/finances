@@ -46,7 +46,7 @@ const DEFAULT_CATS = [
 ];
 
 function baseState() {
-  const s = { version: 1, migrated: 2, forecast: { occ: null }, theme: { color: '', appName: 'Piggle', kinds: {}, status: {} }, rules: { necessidade: 50, desejo: 30, poupanca: 20 }, groups: [], categories: [], recurring: [], transactions: [], plans: [], accounts: [] };
+  const s = { version: 1, migrated: 2, forecast: { occ: null }, theme: { color: '', appName: 'Piggle', kinds: {}, status: {}, palette: 'mar', custom: [] }, rules: { necessidade: 50, desejo: 30, poupanca: 20 }, groups: [], categories: [], recurring: [], transactions: [], plans: [], accounts: [] };
   for (const [g, cats] of DEFAULT_CATS) {
     const gid = uid(); s.groups.push({ id: gid, name: g });
     for (const [n, k] of cats) s.categories.push({ id: uid(), groupId: gid, name: n, kind: k, budget: null });
@@ -143,6 +143,7 @@ function normalize(s) {
   // Só se guardam cores escolhidas pela pessoa; as predefinidas vêm do CSS (e mudam com o modo escuro).
   const keep = (o, def) => Object.fromEntries(Object.entries(o || {}).filter(([k, v]) => v && !OLD_DEFAULTS.includes(v.toLowerCase()) && v.toLowerCase() !== def[k]));
   s.theme.kinds = keep(s.theme.kinds, KIND_COLORS); s.theme.status = keep(s.theme.status, STATUS_COLORS);
+  s.theme.palette = s.theme.palette || 'mar'; s.theme.custom = s.theme.custom || [];
   if (s.theme.color && OLD_DEFAULTS.includes(s.theme.color.toLowerCase())) s.theme.color = '';
   s.plans.forEach(p => { p.contributions = p.contributions || []; });
   s.accounts.forEach(a => { a.contributions = a.contributions || []; a.snapshots = a.snapshots || []; });
@@ -548,13 +549,17 @@ function vSettings() {
     <button class="btn pri wide" data-act="new-rec">+ Novo fixo</button>
   </details>
   <details class="card" ${op('look')} data-sec="look"><summary>Aparência</summary>
-    <form data-form="look">${field('Nome no topo da Home', `<input name="appName" value="${esc(S.theme.appName)}">`)}
-    <div class="f"><span>Cor principal</span><div class="swatches">${COLORS.map(c => `<label><input type="radio" name="color" value="${c}" ${(S.theme.color || COLORS[0]) === c ? 'checked' : ''}><i style="background:${c}"></i></label>`).join('')}
-    <label class="custom"><input type="color" name="custom" value="${S.theme.color || COLORS[0]}"><i>+</i></label></div></div>
-    <div class="f"><span>Cores da regra</span><div class="f2" style="grid-template-columns:1fr 1fr 1fr">${['necessidade', 'desejo', 'poupanca'].map(k => `<label class="f" style="margin:0"><span>${KINDS_PL[k]}</span><input type="color" name="k_${k}" value="${S.theme.kinds[k] || KIND_COLORS[k]}" style="height:44px;padding:4px"></label>`).join('')}</div></div>
-    <div class="f"><span>Cores dos números</span><div class="f2" style="grid-template-columns:1fr 1fr 1fr">${Object.keys(STATUS_COLORS).map(k => `<label class="f" style="margin:0"><span class="${k}">${STATUS_LABELS[k]}</span><input type="color" name="s_${k}" value="${S.theme.status[k] || STATUS_COLORS[k]}" style="height:44px;padding:4px"></label>`).join('')}</div>
+    <div class="f"><span>Paleta</span><div class="pals">${[...PALETTES.map(p => ({ id: p.id, name: p.name, v: DARK.matches ? p.dark : p.light, own: false })), ...S.theme.custom.map(x => ({ id: x.id, name: x.name, v: customVars(x.c), own: true }))].map(p => `
+      <div class="pal ${S.theme.palette === p.id ? 'on' : ''}"><button type="button" data-act="palette" data-id="${p.id}"><span class="strip">${swatchStrip(p.v)}</span><span class="pn">${esc(p.name)}</span></button>${p.own ? `<button type="button" class="btn small" data-act="edit-palette" data-id="${p.id}">Editar</button>` : ''}</div>`).join('')}</div>
+      <button type="button" class="btn wide" data-act="new-palette">+ Criar paleta</button>
+      <div class="mute" style="margin-top:6px">As paletas prontas têm versão clara e escura, que segue o modo do iPhone. Escolher uma paleta limpa os ajustes finos abaixo.</div></div>
+    <form data-form="look"><div class="sec-h" style="margin:14px 0 0">Ajustes finos</div>${field('Nome no topo da Home', `<input name="appName" value="${esc(S.theme.appName)}">`)}
+    <div class="f"><span>Cor principal</span><div class="swatches"><label title="Da paleta"><input type="radio" name="color" value="" ${!S.theme.color ? 'checked' : ''}><i style="background:${paletteVars().pri}"></i></label>${COLORS.map(c => `<label><input type="radio" name="color" value="${c}" ${S.theme.color === c ? 'checked' : ''}><i style="background:${c}"></i></label>`).join('')}
+    <label class="custom"><input type="color" name="custom" value="${hexOf(S.theme.color || paletteVars().pri)}"><i>+</i></label></div></div>
+    <div class="f"><span>Cores da regra</span><div class="f2" style="grid-template-columns:1fr 1fr 1fr">${['necessidade', 'desejo', 'poupanca'].map(k => `<label class="f" style="margin:0"><span>${KINDS_PL[k]}</span><input type="color" name="k_${k}" value="${hexOf(S.theme.kinds[k] || paletteVars()[{ necessidade: 'k-nec', desejo: 'k-des', poupanca: 'k-pou' }[k]])}" style="height:44px;padding:4px"></label>`).join('')}</div></div>
+    <div class="f"><span>Cores dos números</span><div class="f2" style="grid-template-columns:1fr 1fr 1fr">${Object.keys(STATUS_COLORS).map(k => `<label class="f" style="margin:0"><span class="${k}">${STATUS_LABELS[k]}</span><input type="color" name="s_${k}" value="${hexOf(S.theme.status[k] || paletteVars()[k])}" style="height:44px;padding:4px"></label>`).join('')}</div>
     <div class="mute">Positivo: poupado, ganhos, objetivo atingido. Negativo: excessos e valores abaixo de zero. Aviso: goals atrasados.</div></div>
-    <button class="btn pri wide">Guardar aparência</button> <button type="button" class="btn wide" data-act="reset-look">Repor cores originais</button></form>
+    <button class="btn pri wide">Guardar aparência</button> <button type="button" class="btn wide" data-act="reset-look">Limpar ajustes finos</button></form>
   </details>
   <details class="card" ${op('data')} data-sec="data"><summary>Dados e cópia de segurança</summary>
     <div class="note">Os dados ficam guardados apenas neste dispositivo. Para passar do telemóvel para o computador (ou fazer cópia de segurança), exporta aqui e importa no outro lado.</div>
@@ -763,13 +768,72 @@ function importData(file) {
 
 /* ---------- Render e eventos ---------- */
 const COLORS = ['#4fa095', '#153462', '#2a64b5', '#069e7d', '#8a8f3c', '#ec4899', '#7c3aed', '#dc2626', '#ea580c'];
+const PALETTES = [
+  { id: 'mar', name: 'Mar',
+    light: { bg: '#F4F5F2', card: '#FFFFFF', ink: '#153462', mute: '#5F6B66', line: '#E2E6E1', pri: '#4FA095', 'pri-soft': '#D3E8E1', 'on-pri': '#FFFFFF', pos: '#1E8A6F', neg: '#C0502F', warn: '#8A7F1F', 'k-nec': '#153462', 'k-des': '#B2AE5C', 'k-pou': '#4FA095', hero: '#153462', 'hero-ink': '#F6F6C9' },
+    dark: { bg: '#131414', card: '#1E2020', ink: '#ECEEEA', mute: '#A9B3AE', line: '#2E3232', pri: '#4FA095', 'pri-soft': '#1D3A37', 'on-pri': '#0E2347', pos: '#7ED3B5', neg: '#F09A7C', warn: '#E3DD8A', 'k-nec': '#8FB3E8', 'k-des': '#D4D38F', 'k-pou': '#4FA095', hero: '#4FA095', 'hero-ink': '#0E2347' } },
+  { id: 'sol', name: 'Sol e oceano',
+    light: { bg: '#EDE8DC', card: '#F8F5EE', ink: '#0E4E6B', mute: '#5E7478', line: '#DCD5C4', pri: '#1F6E86', 'pri-soft': '#D6E6EA', 'on-pri': '#FFFFFF', pos: '#1F7A6A', neg: '#B4532A', warn: '#A8730C', 'k-nec': '#0E4E6B', 'k-des': '#E8A818', 'k-pou': '#7FB3BC', hero: '#0E4E6B', 'hero-ink': '#F1DDB4' },
+    dark: { bg: '#141413', card: '#1F1E1C', ink: '#F1E9D8', mute: '#B5AE9F', line: '#33312D', pri: '#EFC36E', 'pri-soft': '#3A3423', 'on-pri': '#0B3247', pos: '#9ED9C6', neg: '#F2A07E', warn: '#EFC36E', 'k-nec': '#A9C4C6', 'k-des': '#E8A818', 'k-pou': '#7FB3BC', hero: '#E8A818', 'hero-ink': '#0B3247' } },
+  { id: 'terra', name: 'Terra',
+    light: { bg: '#E7E1D4', card: '#F4F0E7', ink: '#0F3F43', mute: '#5F6B66', line: '#D6CFBF', pri: '#0F5257', 'pri-soft': '#D2E3DF', 'on-pri': '#FFFFFF', pos: '#2E7D6E', neg: '#8A2E1B', warn: '#B5703F', 'k-nec': '#0F5257', 'k-des': '#D9B25E', 'k-pou': '#6AB0A8', hero: '#0F5257', 'hero-ink': '#E6E9DF' },
+    dark: { bg: '#141413', card: '#1F1E1C', ink: '#E6E9DF', mute: '#B9C2BC', line: '#33312D', pri: '#D9B25E', 'pri-soft': '#38331F', 'on-pri': '#0B2B2E', pos: '#9FD3C7', neg: '#E58A6B', warn: '#D9B25E', 'k-nec': '#C5DCD7', 'k-des': '#D9B25E', 'k-pou': '#6AB0A8', hero: '#6AB0A8', 'hero-ink': '#0B2B2E' } },
+  { id: 'piggle', name: 'Piggle rosa',
+    light: { bg: '#F7F5F3', card: '#FFFFFF', ink: '#4A2330', mute: '#8A6B72', line: '#EDE6E3', pri: '#E0628C', 'pri-soft': '#FBE1EA', 'on-pri': '#FFFFFF', pos: '#2E8B6A', neg: '#C0392B', warn: '#B7791F', 'k-nec': '#4A2330', 'k-des': '#F2A194', 'k-pou': '#E0628C', hero: '#F7B2A3', 'hero-ink': '#4A2330' },
+    dark: { bg: '#141313', card: '#1F1D1D', ink: '#F5ECEA', mute: '#C9B6B9', line: '#332F30', pri: '#F59FBD', 'pri-soft': '#4A2A36', 'on-pri': '#2A1A1F', pos: '#8FE0BD', neg: '#FF9B8A', warn: '#F3C26B', 'k-nec': '#F2D0D6', 'k-des': '#F7B2A3', 'k-pou': '#F59FBD', hero: '#F59FBD', 'hero-ink': '#2A1A1F' } },
+];
+const DARK = window.matchMedia('(prefers-color-scheme: dark)');
+const lum = hex => { const n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map(v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
+// Paleta criada pela pessoa: 7 cores base; o resto é derivado.
+const BGS = { cinza: ['Cinza-claro', '#F4F5F2', '#FFFFFF'], areia: ['Areia', '#EDE8DC', '#F8F5EE'], pedra: ['Pedra', '#E7E1D4', '#F4F0E7'], branco: ['Branco', '#FFFFFF', '#F6F6F4'] };
+function customVars(c0) {
+  const b = BGS[c0.bgKey] || BGS.cinza, dark = DARK.matches;
+  const c = { ...c0, bg: dark ? '#141414' : b[1], card: dark ? '#1F1F1F' : b[2], ink: dark && lum(c0.ink) < .3 ? '#EEEEEA' : c0.ink };
+  const darkBg = dark;
+  return { bg: c.bg, card: c.card, ink: c.ink, mute: `color-mix(in srgb, ${c.ink} 62%, ${c.bg})`, line: `color-mix(in srgb, ${c.ink} 14%, ${c.bg})`,
+    pri: c.pri, 'pri-soft': `color-mix(in srgb, ${c.pri} 22%, ${c.card})`, 'on-pri': lum(c.pri) > .4 ? c.ink : '#FFFFFF',
+    pos: darkBg ? '#8FE0BD' : '#1E8A6F', neg: darkBg ? '#FF9B8A' : '#C0392B', warn: darkBg ? '#F3C26B' : '#A8730C',
+    'k-nec': c.nec, 'k-des': c.des, 'k-pou': c.pou, hero: dark ? c.pri : c.ink, 'hero-ink': dark ? '#141414' : c.bg };
+}
+function paletteVars(id = S.theme.palette) {
+  const own = S.theme.custom.find(x => x.id === id);
+  if (own) return customVars(own.c);
+  const p = PALETTES.find(x => x.id === id) || PALETTES[0];
+  return DARK.matches ? p.dark : p.light;
+}
+const swatchStrip = v => ['bg', 'hero', 'pri', 'k-nec', 'k-des', 'k-pou'].map(k => `<i style="background:${v[k]}"></i>`).join('');
+const hexOf = v => /^#[0-9a-f]{6}$/i.test(v || '') ? v.toLowerCase() : '#888888';
 function applyTheme() {
-  const c = S.theme.color, st = document.documentElement.style;
-  if (c) { st.setProperty('--pri', c); st.setProperty('--pri-soft', c + '26'); } else ['--pri', '--pri-soft'].forEach(k => st.removeProperty(k));
-  for (const k of Object.keys(STATUS_COLORS)) S.theme.status[k] ? st.setProperty('--' + k, S.theme.status[k]) : st.removeProperty('--' + k);
-  const VARS = { necessidade: '--k-nec', desejo: '--k-des', poupanca: '--k-pou' };
-  for (const [k, v] of Object.entries(VARS)) S.theme.kinds[k] ? st.setProperty(v, S.theme.kinds[k]) : st.removeProperty(v);
-  document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#F6F6C9';
+  const st = document.documentElement.style, v = paletteVars();
+  for (const [k, val] of Object.entries(v)) st.setProperty('--' + k, val);
+  const c = S.theme.color;
+  if (c) { st.setProperty('--pri', c); st.setProperty('--pri-soft', `color-mix(in srgb, ${c} 22%, ${v.card})`); st.setProperty('--on-pri', lum(c) > .4 ? v.ink : '#FFFFFF'); }
+  for (const k of Object.keys(STATUS_COLORS)) if (S.theme.status[k]) st.setProperty('--' + k, S.theme.status[k]);
+  const VARS = { necessidade: 'k-nec', desejo: 'k-des', poupanca: 'k-pou' };
+  for (const [k, n] of Object.entries(VARS)) if (S.theme.kinds[k]) st.setProperty('--' + n, S.theme.kinds[k]);
+  document.querySelector('meta[name=theme-color]').content = v.bg;
+}
+DARK.addEventListener?.('change', () => render());
+function openPaletteEdit(id) {
+  const own = id ? S.theme.custom.find(x => x.id === id) : null;
+  const base = own ? own.c : (() => { const v = paletteVars(); return { bgKey: 'cinza', ink: v.ink, pri: v.pri, nec: v['k-nec'], des: v['k-des'], pou: v['k-pou'] }; })();
+  const F = [['ink', 'Texto'], ['pri', 'Principal (botões)'], ['nec', 'Essenciais'], ['des', 'Extras'], ['pou', 'Poupança']];
+  const body = field('Nome da paleta', `<input name="pname" value="${esc(own?.name || 'Minha paleta')}">`)
+    + `<div class="mute">Começa com as cores da paleta atual. Muda as que quiseres; as restantes (linhas, texto secundário) são calculadas a partir destas. No modo escuro, o fundo passa a quase-preto.</div>`
+    + field('Fundo (sempre neutro)', `<select name="bgKey">${Object.entries(BGS).map(([k, [n]]) => `<option value="${k}" ${(base.bgKey || 'cinza') === k ? 'selected' : ''}>${n}</option>`).join('')}</select>`)
+    + `<div class="f2">${F.map(([k, l]) => `<label class="f"><span>${l}</span><input type="color" name="c_${k}" value="${hexOf(base[k])}" style="height:48px;padding:4px"></label>`).join('')}</div>`;
+  openModal({
+    title: own ? 'Editar paleta' : 'Criar paleta', body,
+    extra: own ? '<button type="button" class="danger" data-m="del">Apagar</button>' : '',
+    handlers: { del() { if (confirm('Apagar esta paleta?')) { S.theme.custom = S.theme.custom.filter(x => x !== own); if (S.theme.palette === own.id) S.theme.palette = 'mar'; closeModal(); openSection = 'look'; commit(); } } },
+    submit(fd) {
+      const c = { bgKey: fd.bgKey, ...Object.fromEntries(F.map(([k]) => [k, fd['c_' + k]])) };
+      if (own) Object.assign(own, { name: fd.pname.trim() || 'Minha paleta', c });
+      else { const n = { id: 'c' + uid(), name: fd.pname.trim() || 'Minha paleta', c }; S.theme.custom.push(n); S.theme.palette = n.id; }
+      S.theme.color = ''; S.theme.kinds = {}; S.theme.status = {};
+      openSection = 'look'; commit();
+    }
+  });
 }
 const TITLES = { home: 'Piggle', mov: 'Movimentos', plans: 'Goals', wealth: 'Total', settings: 'Definições' };
 function render() {
@@ -804,7 +868,10 @@ document.addEventListener('click', e => {
     case 'new-group': openGroup(); break;
     case 'edit-rec': openSection = 'fixed'; openRec(id); break;
     case 'new-rec': openSection = 'fixed'; openRec(); break;
-    case 'reset-look': S.theme = { appName: S.theme.appName, color: '', kinds: {}, status: {} }; openSection = 'look'; commit(); break;
+    case 'reset-look': S.theme = { ...S.theme, color: '', kinds: {}, status: {} }; openSection = 'look'; commit(); break;
+    case 'palette': S.theme = { ...S.theme, palette: id, color: '', kinds: {}, status: {} }; openSection = 'look'; commit(); break;
+    case 'new-palette': openPaletteEdit(); break;
+    case 'edit-palette': openPaletteEdit(id); break;
     case 'export': exportData(); break;
     case 'import': $('#importFile').click(); break;
     case 'example': if (confirm('Substituir os dados atuais por dados de exemplo?')) { S = exampleState(); vm = curYM(); openSection = ''; commit(); view = 'home'; render(); } break;
@@ -819,9 +886,10 @@ document.addEventListener('submit', e => {
   if (f.dataset.form === 'occ') { e.preventDefault(); S.forecast.occ = Math.max(0, r2(num(f.elements.occ.value))); commit(); return; }
   if (f.dataset.form === 'look') {
     e.preventDefault();
-    const pick = (def, pre) => Object.fromEntries(Object.keys(def).map(k => [k, f.elements[pre + k].value.toLowerCase()]).filter(([k, v]) => v !== def[k]));
+    const pv = paletteVars(), PV = { necessidade: 'k-nec', desejo: 'k-des', poupanca: 'k-pou', pos: 'pos', neg: 'neg', warn: 'warn' };
+    const pick = (def, pre) => Object.fromEntries(Object.keys(def).map(k => [k, f.elements[pre + k].value.toLowerCase()]).filter(([k, v]) => v !== hexOf(pv[PV[k]])));
     const picked = f.elements.color.value || f.elements.custom.value;
-    S.theme = { appName: f.elements.appName.value.trim() || 'Piggle', color: picked === COLORS[0] ? '' : picked, kinds: pick(KIND_COLORS, 'k_'), status: pick(STATUS_COLORS, 's_') };
+    S.theme = { ...S.theme, appName: f.elements.appName.value.trim() || 'Piggle', color: picked && picked !== hexOf(pv.pri) ? picked : '', kinds: pick(KIND_COLORS, 'k_'), status: pick(STATUS_COLORS, 's_') };
     openSection = 'look'; commit(); return;
   }
   if (f.dataset.form !== 'rules') return; e.preventDefault();

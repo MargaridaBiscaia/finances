@@ -1,13 +1,13 @@
 :root{
-  /* Paleta: creme #F6F6C9 · sálvia #BAD1C2 · verde-água #4FA095 · azul-marinho #153462 */
-  --bg:#F6F6C9; --card:#FDFDEF; --ink:#153462; --mute:#56705f; --line:#D5E2CD;
+  /* Predefinição (paleta 'Creme e mar'); o JS aplica a paleta escolhida. Fundo sempre neutro. */
+  --bg:#F4F5F2; --card:#FFFFFF; --ink:#153462; --mute:#5F6B66; --line:#E2E6E1;
   --pri:#4FA095; --pri-soft:#D3E8E1; --pos:#1E8A6F; --neg:#C0502F; --warn:#8A7F1F;
   --k-nec:#153462; --k-des:#B2AE5C; --k-pou:#4FA095; --on-pri:#ffffff;
   --r:16px; --safe-b:env(safe-area-inset-bottom,0px); --safe-t:env(safe-area-inset-top,0px);
 }
 @media (prefers-color-scheme:dark){
-  :root{--bg:#0E2347; --card:#153462; --ink:#F6F6C9; --mute:#BAD1C2; --line:#24497D;
-    --pri:#4FA095; --pri-soft:#1D4A5A; --pos:#7ED3B5; --neg:#F09A7C; --warn:#E3DD8A;
+  :root{--bg:#131414; --card:#1E2020; --ink:#ECEEEA; --mute:#A9B3AE; --line:#2E3232;
+    --pri:#4FA095; --pri-soft:#1D3A37; --pos:#7ED3B5; --neg:#F09A7C; --warn:#E3DD8A;
     --k-nec:#8FB3E8; --k-des:#D4D38F; --k-pou:#4FA095; --on-pri:#0E2347;}
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -108,8 +108,14 @@ details.card[open] summary::after{transform:rotate(-90deg)}
 .sec-h{font-weight:700;font-size:17px;margin:8px 4px 4px}
 #tabs{background:var(--card)}
 #tabs button.on{color:var(--pri);font-weight:600}
-.hero{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.hero h3,.hero .mute,.hero .stat small{color:var(--line)}
-.hero .big.pos{color:#7ED3B5}.hero .big.neg{color:#F09A7C}
-.hero .big{color:var(--bg)}
-@media (prefers-color-scheme:dark){.hero{background:var(--pri);border-color:var(--pri);color:#0E2347}.hero h3,.hero .mute,.hero .stat small{color:#153462}.hero .big,.hero .big.pos{color:#0E2347}}
+.hero{background:var(--hero);color:var(--hero-ink);border-color:var(--hero)}
+.hero h3,.hero .mute,.hero .stat small{color:var(--hero-ink);opacity:.78}
+.hero .big,.hero .big.pos,.hero b{color:var(--hero-ink)}
+.hero .big.neg{color:var(--hero-ink);text-decoration:underline wavy var(--neg) 2px;text-underline-offset:6px}
+.pals{display:grid;gap:8px}
+.pal{display:flex;gap:8px;align-items:center;border:2px solid var(--line);border-radius:12px;padding:6px;background:var(--card)}
+.pal.on{border-color:var(--pri)}
+.pal>button:first-child{flex:1;display:flex;align-items:center;gap:10px;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+.strip{display:flex;border-radius:8px;overflow:hidden;box-shadow:0 0 0 1px var(--line)}
+.strip i{width:22px;height:30px}
+.pn{font-weight:600}
