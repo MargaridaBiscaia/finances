@@ -22,7 +22,7 @@ const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julh
 const ymLabel = ym => { const [y, m] = ymParts(ym); return `${MESES[m - 1]} ${y}`; };
 const ymShort = ym => { const [y, m] = ymParts(ym); return `${MESES[m - 1].slice(0, 3)} ${y}`; };
 const dateLabel = d => { const [y, m, dd] = d.split('-').map(Number); return `${dd} de ${MESES[m - 1]}`; };
-const KINDS = { necessidade: 'Essencial', desejo: 'Extra', poupanca: 'Poupança', receita: 'Plus' };
+const KINDS = { necessidade: 'Essencial', desejo: 'Extra', poupanca: 'Poupança', receita: 'Ganho' };
 const KIND_COLORS = { necessidade: '#2563eb', desejo: '#d97706', poupanca: '#0f766e' };
 const STATUS_COLORS = { pos: '#15803d', neg: '#c2410c', warn: '#b45309' };
 const STATUS_LABELS = { pos: 'Positivo', neg: 'Negativo', warn: 'Aviso' };
@@ -34,18 +34,18 @@ const ACC = { ordem: 'Conta à ordem', poupanca: 'Poupança', investimento: 'Inv
 const DEFAULT_CATS = [
   ['Rendimentos', [['Salário', 'receita'], ['Outros rendimentos', 'receita']]],
   ['Casa', [['Renda', 'necessidade'], ['Luz/água/gás', 'necessidade'], ['Internet', 'necessidade'], ['Manutenção', 'necessidade']]],
-  ['Alimentação', [['Compras', 'necessidade'], ['Go out', 'desejo'], ['Café', 'desejo']]],
+  ['Alimentação', [['Compras', 'necessidade'], ['Café', 'desejo']]],
   ['Transporte', [['Combustível', 'necessidade'], ['Transportes públicos', 'necessidade'], ['Carro', 'necessidade']]],
   ['Saúde e bem-estar', [['Ginásio', 'desejo'], ['Farmácia', 'necessidade'], ['Consultas', 'necessidade']]],
   ['Subscrições', [['Streaming', 'desejo'], ['Telemóvel', 'necessidade'], ['Software', 'desejo']]],
-  ['Lazer', [['Hobbies', 'desejo'], ['Compras pessoais', 'desejo']]],
+  ['Lazer', [['Go out', 'desejo'], ['Hobbies', 'desejo']]],
   ['Viagens', [['Viagens', 'desejo']]],
   ['Educação', [['Doutoramento', 'necessidade'], ['Livros', 'desejo'], ['Conferências', 'necessidade']]],
   ['Poupança e investimento', [['Poupança', 'poupanca'], ['Investimento', 'poupanca']]],
 ];
 
 function baseState() {
-  const s = { version: 1, migrated: 1, theme: { color: '', appName: 'Piggle', kinds: { ...KIND_COLORS }, status: { ...STATUS_COLORS } }, rules: { necessidade: 50, desejo: 30, poupanca: 20 }, groups: [], categories: [], recurring: [], transactions: [], plans: [], accounts: [] };
+  const s = { version: 1, migrated: 2, forecast: { occ: null }, theme: { color: '', appName: 'Piggle', kinds: { ...KIND_COLORS }, status: { ...STATUS_COLORS } }, rules: { necessidade: 50, desejo: 30, poupanca: 20 }, groups: [], categories: [], recurring: [], transactions: [], plans: [], accounts: [] };
   for (const [g, cats] of DEFAULT_CATS) {
     const gid = uid(); s.groups.push({ id: gid, name: g });
     for (const [n, k] of cats) s.categories.push({ id: uid(), groupId: gid, name: n, kind: k, budget: null });
@@ -69,21 +69,21 @@ function exampleState() {
   R('Ginásio', 'expense', 35, 'Ginásio', 1, 5); R('Netflix e Spotify', 'expense', 19, 'Streaming', 1, 15);
   R('Telemóvel', 'expense', 15, 'Telemóvel', 1, 12); R('Seguro do carro', 'expense', 240, 'Carro', 12, 3);
   R('Trade Republic', 'expense', 150, 'Investimento', 1, 3); R('Transferência poupança', 'expense', 100, 'Poupança', 1, 3);
-  for (const [n, b] of [['Compras', 260], ['Go out', 140], ['Compras pessoais', 80]]) s.categories.find(c => c.name === n).budget = b;
+  for (const [n, b] of [['Compras', 260], ['Go out', 140]]) s.categories.find(c => c.name === n).budget = b;
   const T = (m, day, cat, a, b, note = '') => { if (m === cur && day > today) return; s.transactions.push({ id: uid(), type: 'expense', amount: between(a, b), categoryId: C(cat), date: `${m}-${pad(day)}`, note, planId: '' }); };
   for (let i = 0; i < 12; i++) {
     const m = addM(st, i);
     for (const d of [3, 10, 17, 24]) T(m, d, 'Compras', 40, 72);
     T(m, 7, 'Go out', 15, 35, 'Jantar'); T(m, 21, 'Go out', 12, 30, 'Almoço');
     T(m, 14, 'Café', 18, 30, 'Cafés do mês'); T(m, 12, 'Combustível', 45, 62);
-    T(m, 19, 'Go out', 20, 55, 'Saída com amigos'); if (rnd() > 0.4) T(m, 26, 'Compras pessoais', 20, 90);
+    T(m, 19, 'Go out', 20, 55, 'Saída com amigos'); if (rnd() > 0.4) T(m, 26, 'Hobbies', 15, 60);
     if (rnd() > 0.7) T(m, 9, 'Livros', 12, 30);
   }
   T(addM(cur, -5), 15, 'Viagens', 360, 400, 'Fim de semana fora');
   const contrib = (from, amount) => { const out = []; for (let m = from; diffM(m, cur) >= 0; m = addM(m, 1)) out.push({ id: uid(), date: `${m}-03`, amount }); return out; };
-  s.plans.push({ id: uid(), name: `Viagens verão ${cy + 1}`, target: 1500, start: `${cy + 1}-01`, end: `${cy + 1}-07`, initial: 0, annualReturn: 0, categoryId: C('Viagens'), contributions: [] });
-  s.plans.push({ id: uid(), name: 'Fundo de emergência', target: 6000, start: st, end: addM(cur, 12), initial: 2000, annualReturn: 0, categoryId: '', contributions: contrib(st, 100) });
-  s.plans.push({ id: uid(), name: 'Entrada da casa', target: 30000, start: addM(cur, -6), end: `${cy + 2}-06`, initial: 8000, annualReturn: 3, categoryId: '', contributions: contrib(addM(cur, -6), 150) });
+  s.plans.push({ id: uid(), kind: 'spend', name: `Viagem à China`, target: 2000, start: `${cy + 1}-01`, end: `${cy + 1}-12`, initial: 0, annualReturn: 0, categoryId: C('Viagens'), contributions: [] });
+  s.plans.push({ id: uid(), kind: 'save', name: 'Fundo de emergência', target: 6000, start: st, end: addM(cur, 12), initial: 2000, annualReturn: 0, categoryId: '', contributions: contrib(st, 100) });
+  s.plans.push({ id: uid(), kind: 'save', name: 'Entrada da casa', target: 30000, start: addM(cur, -6), end: `${cy + 2}-06`, initial: 8000, annualReturn: 3, categoryId: '', contributions: contrib(addM(cur, -6), 150) });
   const snaps = f => { const out = []; for (let i = 0; i < 12; i++) out.push({ id: uid(), date: `${addM(st, i)}-${pad(i === 11 ? Math.min(28, today) : 28)}`, value: r2(f(i)) }); return out; };
   s.accounts.push({ id: uid(), name: 'Conta à ordem', kind: 'ordem', contributions: [], snapshots: snaps(() => between(1100, 1500)) });
   s.accounts.push({ id: uid(), name: 'Conta poupança', kind: 'poupanca', contributions: [], snapshots: snaps(i => 3000 + 100 * i) });
@@ -121,6 +121,17 @@ function migrateNames(s) {
   }
   s.migrated = 1;
 }
+function migrate2(s) {
+  if ((s.migrated || 0) >= 2) return;
+  const goOut = s.categories.find(c => c.name === 'Go out'), lazer = s.groups.find(g => g.name === 'Lazer');
+  if (goOut && lazer) goOut.groupId = lazer.id;
+  for (const c of s.categories.filter(c => c.name === 'Compras pessoais')) {
+    const used = s.transactions.some(t => t.categoryId === c.id) || s.recurring.some(r => r.categoryId === c.id);
+    if (!used) s.categories = s.categories.filter(x => x !== c);
+  }
+  s.plans.forEach(p => { p.kind = p.kind || 'save'; });
+  s.migrated = 2;
+}
 
 function normalize(s) {
   const b = baseState();
@@ -132,7 +143,8 @@ function normalize(s) {
   s.theme.status = Object.assign({ ...STATUS_COLORS }, s.theme.status || {});
   s.plans.forEach(p => { p.contributions = p.contributions || []; });
   s.accounts.forEach(a => { a.contributions = a.contributions || []; a.snapshots = a.snapshots || []; });
-  migrateNames(s);
+  migrateNames(s); migrate2(s);
+  s.forecast = Object.assign({ occ: null }, s.forecast || {});
   s.version = 1; return s;
 }
 let S = load();
@@ -176,6 +188,36 @@ function summary(m) {
   s.livre = s.poupado - s.poupanca;            // poupado mas ainda não transferido/investido
   s.taxa = s.income ? s.poupado / s.income * 100 : 0;
   return s;
+}
+
+// Média mensal dos gastos ocasionais (movimentos que não são fixos, sem poupança) nos últimos 12 meses completos com dados.
+function occAverage() {
+  const cur = curYM(); let tot = 0, n = 0;
+  for (let i = 1; i <= 12; i++) {
+    const m = addM(cur, -i), items = monthItems(m);
+    if (!items.some(it => it.src === 't')) continue;
+    n++; tot += items.filter(it => it.src === 't' && it.type === 'expense' && cat(it.categoryId)?.kind !== 'poupanca').reduce((a, it) => a + it.amount, 0);
+  }
+  return { avg: n ? tot / n : 0, months: n };
+}
+const occForecast = () => S.forecast.occ != null ? S.forecast.occ : occAverage().avg;
+function plannedIn(m) {
+  const cur = curYM(); if (diffM(cur, m) < 0) return [];
+  return S.plans.filter(p => p.kind === 'spend' && p.end === m).map(p => ({ p, amount: Math.max(0, p.target - planCalc(p).spent) })).filter(x => x.amount > 0);
+}
+// Previsão de um mês: meses passados = real; mês atual = real + o que falta dos ocasionais; meses futuros = fixos + média de ocasionais + gastos planeados.
+function monthForecast(m) {
+  const cur = curYM(), d = diffM(cur, m), s = summary(m);
+  const occReal = s.items.filter(it => it.src === 't' && it.type === 'expense' && cat(it.categoryId)?.kind !== 'poupanca').reduce((a, it) => a + it.amount, 0);
+  const occ = d < 0 ? 0 : Math.max(0, occForecast() - occReal);
+  const planned = plannedIn(m), plannedTot = planned.reduce((a, x) => a + x.amount, 0);
+  const gastos = s.consumo + occ;
+  return { m, real: d < 0, current: d === 0, income: s.income, gastos, occ, planned, plannedTot, poupado: s.income - gastos - plannedTot };
+}
+function yearForecast(y) {
+  const months = []; for (let i = 1; i <= 12; i++) months.push(monthForecast(`${y}-${pad(i)}`));
+  const sum = k => months.reduce((a, x) => a + x[k], 0);
+  return { months, income: sum('income'), gastos: sum('gastos'), planned: sum('plannedTot'), poupado: sum('poupado') };
 }
 
 function yearSummary(y) {
@@ -258,7 +300,7 @@ function wireTypeCat(f) {
     if (c && (c.kind === 'receita') !== inc) f.elements.categoryId.value = firstCat(f.elements.type.value);
   }));
 }
-const typeSeg = sel => `<div class="seg">${['expense', 'income'].map(v => `<label><input type="radio" name="type" value="${v}" ${sel === v ? 'checked' : ''}><span>${v === 'expense' ? 'Despesa' : 'Plus'}</span></label>`).join('')}</div>`;
+const typeSeg = sel => `<div class="seg">${['expense', 'income'].map(v => `<label><input type="radio" name="type" value="${v}" ${sel === v ? 'checked' : ''}><span>${v === 'expense' ? 'Despesa' : 'Ganho'}</span></label>`).join('')}</div>`;
 const moneyIn = (name, v, big = false) => `<input name="${name}" inputmode="decimal" autocomplete="off" ${big ? 'class="big"' : ''} placeholder="0,00" value="${v === '' || v == null ? '' : String(v).replace('.', ',')}">`;
 
 /* ---------- Modal ---------- */
@@ -293,12 +335,12 @@ function vHome() {
   return `${msw()}
   <div class="card hero"><h3>Poupado em ${MESES[+vm.slice(5) - 1]}</h3>
     <div class="big ${s.poupado >= 0 ? 'pos' : 'neg'}">${fmt(s.poupado)}</div>
-    <div class="mute">${pct(s.taxa)} do teu Plus${s.poupanca ? ` · ${fmt0(s.poupanca)} já transferidos/investidos` : ''}</div>
-    <div class="grid2"><div class="stat"><small>Plus</small><b>${fmt(s.income)}</b></div><div class="stat"><small>Gastos</small><b>${fmt(s.consumo)}</b></div></div>
+    <div class="mute">${pct(s.taxa)} do que ganhaste${s.poupanca ? ` · ${fmt0(s.poupanca)} já transferidos/investidos` : ''}</div>
+    <div class="grid2"><div class="stat"><small>Ganho</small><b>${fmt(s.income)}</b></div><div class="stat"><small>Gastos</small><b>${fmt(s.consumo)}</b></div></div>
   </div>
   ${pend.length ? `<div class="card"><h3>Por confirmar (${pend.length})</h3><div class="mute">Valores estimados. Toca para pores o valor real.</div>${pend.map(it => `<button class="row" data-act="item" data-id="${it.id}"><div class="l"><div>${esc(it.note)}</div><div class="mute">estimado</div></div><div class="r">${amt(it)}</div></button>`).join('')}</div>` : ''}
   <div class="card"><h3>Regra ${R.necessidade}/${R.desejo}/${R.poupanca}<button class="btn small" data-act="tab" data-v="settings" data-open="rules">Ajustar</button></h3>
-    ${s.income ? ruleRow('necessidade', 'nec') + ruleRow('desejo', 'des') + ruleRow('poupanca', 'pou') : '<div class="mute">Ainda não há Plus neste mês. Adiciona o teu salário em Definições › Fixos.</div>'}
+    ${s.income ? ruleRow('necessidade', 'nec') + ruleRow('desejo', 'des') + ruleRow('poupanca', 'pou') : '<div class="mute">Ainda não há ganhos neste mês. Adiciona o teu salário em Definições › Fixos.</div>'}
   </div>
   ${cats.length ? `<div class="card"><h3>Gastos por categoria</h3><div class="mute">Tudo o que gastaste este mês, do maior para o menor. As categorias com limite mensal mostram quanto ainda podes gastar.</div>${cats.map(c => { const v = s.byCat[c.id] || 0;
     if (!c.budget) return `<div class="kv"><span>${esc(c.name)}<span class="kind ${c.kind}">${KINDS[c.kind]}</span></span><b>${fmt0(v)}</b></div>`;
@@ -306,8 +348,9 @@ function vHome() {
   <div class="card"><h3>Ano ${y}${ys.future ? '<span class="tag fut">previsão</span>' : ''}</h3>
     <div class="grid2"><div class="stat"><small>Poupado ${ys.future ? 'previsto' : 'até agora'}</small><b class="${ys.poupado >= 0 ? 'pos' : 'neg'}">${fmt0(ys.poupado)}</b></div>
     <div class="stat"><small>Média por mês</small><b>${fmt0(ys.avg)}</b></div>
-    <div class="stat"><small>Plus</small><b>${fmt0(ys.income)}</b></div><div class="stat"><small>Gastos</small><b>${fmt0(ys.consumo)}</b></div></div>
+    <div class="stat"><small>Ganho</small><b>${fmt0(ys.income)}</b></div><div class="stat"><small>Gastos</small><b>${fmt0(ys.consumo)}</b></div></div>
     <div class="sum mute">${ys.months} ${ys.months === 1 ? 'mês' : 'meses'} contabilizados${ys.income ? ` · taxa de poupança ${pct(ys.poupado / ys.income * 100)}` : ''}</div>
+    ${(() => { const yf = yearForecast(y); return `<button class="row" data-act="annual" data-y="${y}" style="border-top:1px solid var(--line);margin-top:8px"><div class="l"><div>Previsão para o ano todo</div><div class="mute">fixos + média dos ocasionais${yf.planned ? ` + ${fmt0(yf.planned)} planeados` : ''}</div></div><div class="r ${yf.poupado >= 0 ? 'pos' : 'neg'}">${fmt0(yf.poupado)} ›</div></button>`; })()}
   </div>
   <div class="card"><h3>Goals<button class="btn small" data-act="tab" data-v="plans">Ver todos</button></h3>
     ${plans.length ? plans.map(p => { const c = planCalc(p); return `<button class="row" data-act="plan" data-id="${p.id}"><div class="l"><div><b>${esc(p.name)}</b></div>${bar(c.saved, p.target, 'pou')}<div class="mute">${fmt0(c.saved)} de ${fmt0(p.target)} · <span class="${c.cls}">${c.status}</span></div></div><div class="r">${c.monthly ? `${fmt0(c.monthly)}<div class="mute">/mês</div>` : ''}</div></button>`; }).join('') : '<div class="mute">Ainda não tens goals.</div>'}
@@ -318,7 +361,7 @@ function vHome() {
 function vMov() {
   const s = summary(vm);
   if (!s.items.length) return `${msw()}<div class="empty">Sem movimentos neste mês.<br>Usa o botão + para adicionar.</div>`;
-  let h = msw() + `<div class="card"><div class="grid2" style="margin:0"><div class="stat"><small>Plus</small><b class="pos">${fmt(s.income)}</b></div><div class="stat"><small>Saídas</small><b>${fmt(s.consumo + s.poupanca)}</b></div></div></div>`;
+  let h = msw() + `<div class="card"><div class="grid2" style="margin:0"><div class="stat"><small>Ganho</small><b class="pos">${fmt(s.income)}</b></div><div class="stat"><small>Saídas</small><b>${fmt(s.consumo + s.poupanca)}</b></div></div></div>`;
   let day = '';
   for (const it of s.items) {
     if (it.date !== day) { if (day) h += '</div>'; day = it.date; h += `<div class="day">${dateLabel(day)}</div><div class="card" style="padding:2px 14px">`; }
@@ -328,21 +371,42 @@ function vMov() {
 }
 
 function vPlans() {
-  let h = `<div class="note" style="margin-top:4px">Um goal é um objetivo com valor e prazo (uma viagem, um fundo de emergência, a entrada de uma casa). A app calcula quanto tens de pôr de parte por mês e se estás em dia.</div>`;
+  let h = `<div class="note" style="margin-top:4px">Há dois tipos de goal. <b>Juntar dinheiro</b> é para um valor que queres ter (fundo de emergência, entrada da casa). <b>Gasto planeado</b> é uma despesa grande numa data (viagem à China em dezembro): entra logo na previsão do ano, no separador Total › Anual. A app calcula quanto tens de pôr de parte por mês e se estás em dia.</div>`;
   h += S.plans.map(p => {
     const c = planCalc(p);
     return `<div class="card"><button class="row" style="border:0;padding:0" data-act="plan" data-id="${p.id}"><div class="l">
-      <div><b>${esc(p.name)}</b></div><div class="mute">${ymShort(p.start)} → ${ymShort(p.end)}${p.annualReturn ? ` · ${String(p.annualReturn).replace('.', ',')}%/ano` : ''}</div>
+      <div><b>${esc(p.name)}</b></div><div class="mute">${p.kind === 'spend' ? `Gasto planeado em ${ymShort(p.end)}` : `${ymShort(p.start)} → ${ymShort(p.end)}`}${p.annualReturn ? ` · ${String(p.annualReturn).replace('.', ',')}%/ano` : ''}</div>
       ${bar(c.saved, p.target, 'pou')}
       <div class="kv"><span>Juntado</span><b>${fmt0(c.saved)} de ${fmt0(p.target)}</b></div>
       <div class="kv"><span>Precisas por mês</span><b>${c.monthly ? fmt0(c.monthly) : '—'}</b></div>
       ${c.spent ? `<div class="kv"><span>Já gasto</span><b>${fmt0(c.spent)}</b></div>` : ''}
       <div class="kv"><span>Estado</span><b class="${c.cls}">${c.status}</b></div></div></button></div>`;
   }).join('') || '<div class="empty">Ainda não tens goals.</div>';
-  return h + `<button class="btn pri wide" data-act="new-plan">+ Novo goal</button>`;
+  return h + `<button class="btn pri wide" data-act="new-plan">+ New goal</button>`;
 }
 
+let wealthMode = 'mensal', fy = +curYM().slice(0, 4);
 function vWealth() {
+  const seg = `<div class="seg">${[['mensal', 'Mensal'], ['anual', 'Anual']].map(([v, l]) => `<label><input type="radio" name="wmode" value="${v}" ${wealthMode === v ? 'checked' : ''} data-act="wmode"><span>${l}</span></label>`).join('')}</div>`;
+  return seg + (wealthMode === 'anual' ? vAnnual() : vMonthly());
+}
+function vAnnual() {
+  const yf = yearForecast(fy), oa = occAverage(), cur = curYM();
+  const noPlan = yf.poupado + yf.planned;
+  let h = `<div class="msw"><button data-act="yprev" aria-label="Ano anterior">‹</button><span>${fy}</span><button data-act="ynext" aria-label="Ano seguinte">›</button></div>
+  <div class="card hero"><h3>Poupança prevista em ${fy}</h3><div class="big ${yf.poupado >= 0 ? 'pos' : 'neg'}">${fmt0(yf.poupado)}</div>
+    <div class="mute">${yf.income ? `${pct(yf.poupado / yf.income * 100)} do que vais ganhar` : ''}${yf.planned ? ` · sem os gastos planeados seriam ${fmt0(noPlan)}` : ''}</div>
+    <div class="grid2"><div class="stat"><small>Ganho previsto</small><b>${fmt0(yf.income)}</b></div><div class="stat"><small>Gastos previstos</small><b>${fmt0(yf.gastos)}</b></div>
+    <div class="stat"><small>Gastos planeados</small><b>${fmt0(yf.planned)}</b></div><div class="stat"><small>Por mês, em média</small><b>${fmt0(yf.poupado / 12)}</b></div></div></div>
+  <div class="card"><h3>Como é feita a previsão</h3><div class="mute">Meses passados: valores reais. Meses seguintes: os fixos (os que variam entram com a estimativa), mais os gastos ocasionais médios, mais os gastos planeados dos goals.</div>
+    <form data-form="occ">${field(`Gastos ocasionais por mês (média real: ${fmt0(oa.avg)}, de ${oa.months} ${oa.months === 1 ? 'mês' : 'meses'})`, moneyIn('occ', S.forecast.occ != null ? S.forecast.occ : Math.round(oa.avg)))}
+    <div class="btns"><button class="btn pri">Usar este valor</button>${S.forecast.occ != null ? '<button type="button" class="btn" data-act="occ-reset">Voltar à média real</button>' : ''}</div></form></div>`;
+  const plans = yf.months.flatMap(x => x.planned.map(pl => ({ ...pl, m: x.m })));
+  if (plans.length) h += `<div class="card"><h3>Gastos planeados em ${fy}</h3>${plans.map(x => `<button class="row" data-act="plan" data-id="${x.p.id}"><div class="l"><div>${esc(x.p.name)}</div><div class="mute">${ymLabel(x.m)}</div></div><div class="r neg">−${fmt0(x.amount)}</div></button>`).join('')}</div>`;
+  h += `<div class="card"><h3>Mês a mês</h3>${yf.months.map(x => `<div class="kv" style="align-items:center"><span style="text-transform:capitalize;color:var(--ink)">${MESES[+x.m.slice(5) - 1].slice(0, 3)}${x.real ? '' : `<span class="tag ${x.current ? '' : 'fut'}">${x.current ? 'atual' : 'previsão'}</span>`}<div class="mute" style="text-transform:none">ganho ${fmt0(x.income)} · gastos ${fmt0(x.gastos + x.plannedTot)}${x.plannedTot ? ` (inclui ${fmt0(x.plannedTot)} planeados)` : ''}</div></span><b class="${x.poupado >= 0 ? 'pos' : 'neg'}">${fmt0(x.poupado)}</b></div>`).join('')}</div>`;
+  return h;
+}
+function vMonthly() {
   const cur = curYM(), nw = netWorth(), prev = netWorth(`${addM(cur, -1)}-31`);
   const totInv = S.accounts.filter(a => a.kind === 'investimento');
   const inv = totInv.reduce((x, a) => x + accInvested(a), 0), invV = totInv.reduce((x, a) => x + accValue(a), 0);
@@ -386,12 +450,12 @@ function vSettings() {
     <button class="btn pri wide" data-act="new-rec">+ Novo fixo</button>
   </details>
   <details class="card" ${op('look')} data-sec="look"><summary>Aparência</summary>
-    <form data-form="look">${field('Nome no topo do Início', `<input name="appName" value="${esc(S.theme.appName)}">`)}
+    <form data-form="look">${field('Nome no topo da Home', `<input name="appName" value="${esc(S.theme.appName)}">`)}
     <div class="f"><span>Cor principal</span><div class="swatches">${COLORS.map(c => `<label><input type="radio" name="color" value="${c}" ${(S.theme.color || COLORS[0]) === c ? 'checked' : ''}><i style="background:${c}"></i></label>`).join('')}
     <label class="custom"><input type="color" name="custom" value="${S.theme.color || COLORS[0]}"><i>+</i></label></div></div>
     <div class="f"><span>Cores da regra</span><div class="f2" style="grid-template-columns:1fr 1fr 1fr">${['necessidade', 'desejo', 'poupanca'].map(k => `<label class="f" style="margin:0"><span>${KINDS_PL[k]}</span><input type="color" name="k_${k}" value="${S.theme.kinds[k]}" style="height:44px;padding:4px"></label>`).join('')}</div></div>
     <div class="f"><span>Cores dos números</span><div class="f2" style="grid-template-columns:1fr 1fr 1fr">${Object.keys(STATUS_COLORS).map(k => `<label class="f" style="margin:0"><span class="${k}">${STATUS_LABELS[k]}</span><input type="color" name="s_${k}" value="${S.theme.status[k]}" style="height:44px;padding:4px"></label>`).join('')}</div>
-    <div class="mute">Positivo: poupado, Plus, objetivo atingido. Negativo: excessos e valores abaixo de zero. Aviso: goals atrasados.</div></div>
+    <div class="mute">Positivo: poupado, ganhos, objetivo atingido. Negativo: excessos e valores abaixo de zero. Aviso: goals atrasados.</div></div>
     <button class="btn pri wide">Guardar aparência</button> <button type="button" class="btn wide" data-act="reset-look">Repor cores originais</button></form>
   </details>
   <details class="card" ${op('data')} data-sec="data"><summary>Dados e cópia de segurança</summary>
@@ -483,15 +547,16 @@ function openConfirm(r, m) {
 function openPlanEdit(id) {
   const p = id ? S.plans.find(x => x.id === id) : null;
   const cy = +curYM().slice(0, 4);
-  const d = p || { name: '', target: '', start: curYM(), end: `${cy + 1}-06`, initial: '', annualReturn: '', categoryId: '' };
-  const body = field('Nome', `<input name="name" value="${esc(d.name)}" placeholder="ex.: Viagens verão, Entrada da casa">`)
+  const d = p || { kind: 'save', name: '', target: '', start: curYM(), end: `${cy + 1}-06`, initial: '', annualReturn: '', categoryId: '' };
+  const body = `<div class="seg">${[['save', 'Juntar dinheiro'], ['spend', 'Gasto planeado']].map(([v, l]) => `<label><input type="radio" name="kind" value="${v}" ${(d.kind || 'save') === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
+    <div class="mute">Gasto planeado: o valor entra como despesa prevista no mês indicado em "Preciso do dinheiro em", e conta na previsão anual.</div>` + field('Nome', `<input name="name" value="${esc(d.name)}" placeholder="ex.: Viagens verão, Entrada da casa">`)
     + `<div class="f2">${field('Valor objetivo (€)', moneyIn('target', d.target))}${field('Já tenho (€)', moneyIn('initial', d.initial))}</div>`
     + `<div class="f2">${field('Começar a juntar em', `<input type="month" name="start" value="${d.start}">`)}${field('Preciso do dinheiro em', `<input type="month" name="end" value="${d.end}">`)}</div>`
     + field('Rentabilidade anual estimada (%)', `<input name="annualReturn" inputmode="decimal" placeholder="0 se for dinheiro parado" value="${d.annualReturn === '' ? '' : String(d.annualReturn).replace('.', ',')}">`)
     + field('Categoria de gastos associada (opcional)', catSelect('categoryId', d.categoryId, { newOpt: false, none: true }))
     + `<div class="mute">Com uma categoria associada (ex.: Viagens), a app mostra quanto do goal já foi gasto.</div>`;
   openModal({
-    title: p ? 'Editar goal' : 'Novo goal', body,
+    title: p ? 'Editar goal' : 'New goal', body,
     extra: p ? '<button type="button" class="danger" data-m="del">Apagar</button>' : '',
     handlers: { del() { if (confirm('Apagar este goal e as suas entradas?')) { S.plans = S.plans.filter(x => x !== p); S.transactions.forEach(t => { if (t.planId === p.id) t.planId = ''; }); closeModal(); commit(); } } },
     submit(fd) {
@@ -499,8 +564,9 @@ function openPlanEdit(id) {
       if (!fd.name.trim()) { alert('Dá um nome ao goal.'); return false; }
       if (target <= 0) { alert('Indica o valor objetivo.'); return false; }
       if (!fd.start || !fd.end || diffM(fd.start, fd.end) < 0) { alert('Verifica as datas: o prazo tem de ser depois do início.'); return false; }
-      const o = { name: fd.name.trim(), target: r2(target), initial: r2(num(fd.initial)), start: fd.start, end: fd.end, annualReturn: num(fd.annualReturn), categoryId: fd.categoryId || '' };
+      const o = { kind: fd.kind || 'save', name: fd.name.trim(), target: r2(target), initial: r2(num(fd.initial)), start: fd.start, end: fd.end, annualReturn: num(fd.annualReturn), categoryId: fd.categoryId || '' };
       if (p) Object.assign(p, o); else S.plans.push({ id: uid(), contributions: [], ...o });
+      if (o.kind === 'spend') wealthMode = 'anual';
       commit();
     }
   });
@@ -678,6 +744,11 @@ document.addEventListener('click', e => {
     case 'tab': view = b.dataset.v; if (b.dataset.open) openSection = b.dataset.open; render(); window.scrollTo(0, 0); break;
     case 'mprev': vm = addM(vm, -1); render(); break;
     case 'mnext': vm = addM(vm, 1); render(); break;
+    case 'wmode': wealthMode = b.value; render(); break;
+    case 'yprev': fy--; render(); break;
+    case 'ynext': fy++; render(); break;
+    case 'annual': fy = +b.dataset.y; wealthMode = 'anual'; view = 'wealth'; render(); window.scrollTo(0, 0); break;
+    case 'occ-reset': S.forecast.occ = null; commit(); break;
     case 'new-tx': openTx(); break;
     case 'item': if (id.startsWith('r:')) { const [, rid, m] = id.split(':'); const r = S.recurring.find(x => x.id === rid); if (r && r.variable) openConfirm(r, m); else openRec(rid, m); } else openTx(id); break;
     case 'plan': openPlan(id); break;
@@ -702,6 +773,7 @@ document.addEventListener('change', e => { if (e.target.id === 'importFile' && e
 document.addEventListener('toggle', e => { if (e.target.matches?.('details[data-sec]') && e.target.open) openSection = e.target.dataset.sec; }, true);
 document.addEventListener('submit', e => {
   const f = e.target;
+  if (f.dataset.form === 'occ') { e.preventDefault(); S.forecast.occ = Math.max(0, r2(num(f.elements.occ.value))); commit(); return; }
   if (f.dataset.form === 'look') {
     e.preventDefault();
     const picked = f.elements.color.value || f.elements.custom.value;
