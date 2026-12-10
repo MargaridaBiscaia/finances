@@ -211,6 +211,7 @@ function summary(m) {
   const items = monthItems(m);
   const s = { income: 0, necessidade: 0, desejo: 0, poupanca: 0, byCat: {}, items };
   for (const it of items) {
+    if (it.type === 'transfer') continue;
     if (it.type === 'income') { s.income += it.amount; continue; }
     const c = cat(it.categoryId); const k = c && c.kind !== 'receita' ? c.kind : 'desejo';
     s[k] += it.amount; s.byCat[it.categoryId] = (s.byCat[it.categoryId] || 0) + it.amount;
@@ -339,7 +340,7 @@ function accFlows(a, from, to, fromAt = 0) {
   const def = defAcc(); let v = 0, inv = 0;
   for (let m = from ? from.slice(0, 7) : firstYM(); diffM(m, to.slice(0, 7)) >= 0; m = addM(m, 1))
     for (const it of monthItems(m)) {
-      if (it.date > to || (from && it.date < from) || (from && it.date === from && !(fromAt && it.at > fromAt))) continue;
+      if (it.date > to || (from && it.date < from) || (from && it.date === from && !(it.at && it.at > fromAt))) continue;
       const acc = it.accountId || def;
       if (it.type === 'income') { if (acc === a.id) v += it.amount; continue; }
       if (acc === a.id) v -= it.amount;
@@ -414,6 +415,7 @@ function resolveCat(fd, name = 'categoryId') {
 const firstCat = type => (S.categories.find(c => type === 'income' ? c.kind === 'receita' : c.kind !== 'receita') || S.categories[0])?.id || '';
 function wireTypeCat(f) {
   f.querySelectorAll('input[name=type]').forEach(r => r.addEventListener('change', () => {
+    if (f.elements.type.value === 'transfer') return;
     const c = cat(f.elements.categoryId.value), inc = f.elements.type.value === 'income';
     if (c && (c.kind === 'receita') !== inc) f.elements.categoryId.value = firstCat(f.elements.type.value);
   }));
@@ -445,14 +447,15 @@ const accFields = d => S.accounts.length ? `<div class="f2 accrow">${field('<spa
 function wireAcc(f) {
   if (!f.elements.accountId) return;
   const up = () => {
-    const inc = f.elements.type?.value === 'income', c = cat(f.elements.categoryId?.value);
+    const ty = f.elements.type?.value, inc = ty === 'income', c = cat(f.elements.categoryId?.value);
     f.querySelector('.accl').textContent = inc ? 'Entra na conta' : 'Sai da conta';
-    f.querySelector('.tobox').hidden = inc || !(c && c.kind === 'poupanca');
+    f.querySelector('.tobox').hidden = ty !== 'transfer' && (inc || !(c && c.kind === 'poupanca'));
+    f.querySelectorAll('.notransfer').forEach(e => e.hidden = ty === 'transfer');
   };
   f.addEventListener('change', up); up();
 }
 const accPick = (fd) => ({ accountId: fd.accountId || '', toAccountId: fd.type !== 'income' && cat(fd.categoryId)?.kind === 'poupanca' ? (fd.toAccountId || '') : '' });
-const typeSeg = sel => `<div class="seg">${['expense', 'income'].map(v => `<label><input type="radio" name="type" value="${v}" ${sel === v ? 'checked' : ''}><span>${v === 'expense' ? 'Despesa' : 'Ganho'}</span></label>`).join('')}</div>`;
+const typeSeg = (sel, transfer = false) => `<div class="seg">${[['expense', 'Despesa'], ['income', 'Ganho'], ...(transfer && S.accounts.length > 1 ? [['transfer', 'Transferência']] : [])].map(([v, l]) => `<label><input type="radio" name="type" value="${v}" ${sel === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>`;
 const moneyIn = (name, v, big = false) => `<input name="${name}" inputmode="decimal" autocomplete="off" ${big ? 'class="big"' : ''} placeholder="0,00" value="${v === '' || v == null ? '' : String(v).replace('.', ',')}">`;
 
 /* ---------- Modal ---------- */
@@ -671,6 +674,7 @@ function vMovMonth() {
   let day = '';
   for (const it of s.items) {
     if (it.date !== day) { if (day) h += '</div>'; day = it.date; h += `<div class="day">${dateLabel(day)}</div><div class="card" style="padding:2px 14px">`; }
+    if (it.type === 'transfer') { const an = id => S.accounts.find(a => a.id === id)?.name || '?'; h += `<button class="row" data-act="item" data-id="${it.id}"><div class="l"><div>${esc(it.note || 'Transferência')}<span class="tag">transferência</span></div><div class="mute">${esc(an(it.accountId || defAcc()))} → ${esc(an(it.toAccountId))}</div></div><div class="r">⇄ ${fmt(it.amount)}</div></button>`; continue; }
     h += `<button class="row" data-act="item" data-id="${it.id}"><div class="l"><div>${esc(it.note || catName(it.categoryId))}${it.src === 'r' ? (it.pending ? `<span class="tag fut">${it.future ? 'previsão' : 'por confirmar'}</span>` : '<span class="tag">fixo</span>') : ''}</div><div class="mute">${esc(catName(it.categoryId))}${it.tripId ? ` · ${esc(S.trips.find(x => x.id === it.tripId)?.name || '')}` : ''}</div></div><div class="r">${amt(it)}${it.split > 1 ? `<div class="mute" style="font-weight:500">/${it.split} de ${fmt(it.total ?? it.amount * it.split)}</div>` : ''}</div></button>`;
   }
   return h + '</div>';
@@ -869,7 +873,7 @@ function vSummaries(ms, yearMode = false) {
     const def = defAcc();
     h += `<div class="card"><h3>Por conta</h3>${S.accounts.map(a => {
       const its = items.filter(i => (i.accountId || def) === a.id || i.toAccountId === a.id);
-      const ins = sumOf(its.filter(i => i.type === 'income' || i.toAccountId === a.id)), outs = sumOf(its.filter(i => i.type === 'expense' && (i.accountId || def) === a.id));
+      const ins = sumOf(its.filter(i => i.type === 'income' || i.toAccountId === a.id)), outs = sumOf(its.filter(i => i.type !== 'income' && (i.accountId || def) === a.id));
       return its.length ? `<div class="kv"><span>${esc(a.name)}</span><b><span class="pos">+${fmt0(ins)}</span> <span class="neg">−${fmt0(outs)}</span></b></div>` : '';
     }).join('') || '<div class="mute">Sem movimentos.</div>'}</div>`;
   }
@@ -967,7 +971,7 @@ function vMonthly() {
     ${inv ? `<div class="grid2"><div class="stat"><small>Investido</small><b>${fmt0(inv)}</b></div><div class="stat"><small>Ganho dos investimentos</small><b class="${invV - inv >= 0 ? 'pos' : 'neg'}">${fmt0(invV - inv)}${inv ? ` (${((invV - inv) / inv * 100).toFixed(1).replace('.', ',')}%)` : ''}</b></div></div>` : ''}</div>`;
   h += `<div class="card" style="padding:2px 14px">` + (S.accounts.map(a => {
     const v = accValue(a, upto), i = accInvested(a, upto), last = accLastDate(a);
-    return `<button class="row" data-act="acc" data-id="${a.id}"><div class="l"><div><b>${esc(a.name)}</b></div><div class="mute">${ACC[a.kind]}${last ? ` · atualizado a ${dateLabel(last)}` : ' · sem valor'}</div></div>
+    return `<button class="row" data-act="acc" data-id="${a.id}"><div class="l"><div><b>${esc(a.name)}</b></div><div class="mute">${ACC[a.kind]}${last ? ` · atualizado a ${dateLabel(last)}` : ' · toca para pôr o saldo'}</div></div>
       <div class="r">${fmt0(v)}${a.kind === 'investimento' && i ? `<div class="${v - i >= 0 ? 'pos' : 'neg'}" style="font-size:13px">${v - i >= 0 ? '+' : '−'}${fmt0(Math.abs(v - i))}</div>` : ''}</div></button>`;
   }).join('') || '<div class="empty">Ainda não tens contas.</div>') + '</div>';
   h += `<button class="btn pri wide" data-act="new-acc">+ Nova conta</button>`;
@@ -1022,17 +1026,17 @@ function vSettings() {
     <button class="btn" data-act="example">Carregar exemplo</button><button class="btn danger" data-act="reset">Apagar tudo</button></div>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
   </details>
-  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 42</div>`;
+  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 43</div>`;
 }
 
 /* ---------- Formulários ---------- */
 function openTx(id) {
   const t = id ? S.transactions.find(x => x.id === id) : null;
   const d = t || { type: 'expense', amount: '', categoryId: firstCat('expense'), date: vm === curYM() ? todayStr() : `${vm}-01`, note: '', planId: '', tripId: '', split: lastSplit() };
-  const body = typeSeg(d.type) + field('Valor total (€)', moneyIn('amount', t ? (t.total ?? t.amount) : '', true)) + splitSeg(d.split || 1) + field('Categoria', catSelect('categoryId', d.categoryId)) + newCatFields()
-    + accFields(d)
+  const body = typeSeg(d.type, true) + field('Valor total (€)', moneyIn('amount', t ? (t.total ?? t.amount) : '', true)) + `<div class="notransfer">${splitSeg(d.split || 1)}${field('Categoria', catSelect('categoryId', d.categoryId || firstCat('expense')))}${newCatFields()}</div>`
+    + accFields(d) + `<div class="mute notransfer-hint" hidden>Uma transferência só muda o saldo das duas contas. Não conta como ganho nem como gasto.</div>`
     + `<div class="f2">${field('Data', dateIn('date', d.date))}${field('Nota', `<input name="note" value="${esc(d.note)}" placeholder="opcional">`)}</div>`
-    + (S.plans.length ? field('Associar a um plan (opcional)', `<select name="planId"><option value="">— nenhum —</option>${S.plans.map(p => `<option value="${p.id}" ${p.id === d.planId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>`) : '');
+    + (S.plans.length ? '<div class="notransfer">' + field('Associar a um plan (opcional)', `<select name="planId"><option value="">— nenhum —</option>${S.plans.map(p => `<option value="${p.id}" ${p.id === d.planId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>`) + '</div>' : '');
   const f = openModal({
     title: t ? 'Editar movimento' : 'Novo movimento', body,
     extra: t ? '<button type="button" class="danger" data-m="del">Apagar</button>' : '<button type="button" data-m="bulk">Lista</button>',
@@ -1042,6 +1046,12 @@ function openTx(id) {
       if (amount <= 0) { alert('Indica um valor maior que zero.'); return false; }
       if (!fd.date) { alert('Indica a data.'); return false; }
       if (fd.date.slice(0, 7) < firstYM()) { alert(`Os dados começam em ${ymLabel(firstYM())}. Escolhe uma data a partir daí (ou muda o início em Definições › Dados).`); return false; }
+      if (fd.type === 'transfer') {
+        if (!fd.toAccountId || fd.toAccountId === fd.accountId) { alert('Escolhe duas contas diferentes.'); return false; }
+        const o = { type: 'transfer', total: r2(amount), split: 1, amount: r2(amount), categoryId: '', date: fd.date, note: (fd.note || '').trim(), planId: '', tripId: '', accountId: fd.accountId, toAccountId: fd.toAccountId };
+        if (t) Object.assign(t, o); else S.transactions.push({ id: uid(), at: Date.now(), ...o });
+        vm = fd.date.slice(0, 7); commit(); return;
+      }
       const tripId = '';
       const categoryId = resolveCat(fd); if (!categoryId) return false;
       const split = +fd.split || 1;
@@ -1051,6 +1061,7 @@ function openTx(id) {
     }
   });
   wireNewCat(f); wireTypeCat(f); wireSplit(f); wireAcc(f);
+  const hint = () => { f.querySelector('.notransfer-hint').hidden = f.elements.type.value !== 'transfer'; }; f.addEventListener('change', hint); hint();
   if (!t) setTimeout(() => f.elements.amount.focus(), 60);
 }
 
@@ -1170,10 +1181,10 @@ function openAcc(id) {
     <div class="mute">${last ? `Último valor que registaste: ${fmt(a.snapshots.filter(x => x.date === last).at(-1).value)} a ${dateLabel(last)}. O saldo soma os movimentos desde essa data.` : 'Ainda não registaste o saldo desta conta. Escreve o valor de hoje em "Atualizar" e, a partir daí, a app vai somando os movimentos.'}${defAcc() === a.id ? ' <b>Conta predefinida.</b>' : ''}</div>
     ${a.rate ? `<div class="kv"><span>Juros (${String(a.rate).replace('.', ',')}%/ano, IRS ${String(a.tax ?? 28).replace('.', ',')}%)</span><b class="pos">≈ ${fmt(interestEst(a, addM(curYM(), 1)))}/mês</b></div>` : ''}
     ${isInv && i ? `<div class="kv"><span>Total investido</span><b>${fmt(i)}</b></div><div class="kv"><span>Ganho</span><b class="${v - i >= 0 ? 'pos' : 'neg'}">${fmt(v - i)}${i ? ` (${((v - i) / i * 100).toFixed(1).replace('.', ',')}%)` : ''}</b></div>` : ''}
-    <div class="card"><h3>Atualizar</h3>
+    <div class="card"><h3>Acertar saldo</h3>
       <div class="mute">Vê o saldo no banco e escreve-o aqui. A app estima ${fmt(v)} para hoje.</div><div class="recon mute"></div>
       <div class="f2">${field('Valor de hoje (€)', moneyIn('s_value', ''))}${field('Data', dateIn('s_date', todayStr()))}</div>
-      <button type="button" class="btn pri wide" data-m="snap">Atualizar valor</button>
+      <button type="button" class="btn pri wide" data-m="snap">Guardar saldo</button>
       ${isInv ? `<div class="f2" style="margin-top:10px">${field('Dinheiro que meti (€)', moneyIn('c_amount', ''))}${field('Data', dateIn('c_date', todayStr()))}</div>
       <button type="button" class="btn wide" data-m="contrib">+ Registar investimento</button>` : ''}
     </div>
@@ -1447,6 +1458,8 @@ document.addEventListener('submit', e => {
   S.rules = v; openSection = 'rules'; commit();
 });
 
+// Sem zoom: o iOS ignora user-scalable, por isso bloqueia-se o gesto de aproximar.
+['gesturestart', 'gesturechange'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
 render();
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
 if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});

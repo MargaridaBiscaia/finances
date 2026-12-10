@@ -74,6 +74,16 @@ test('Transferência entre contas não altera o total', `
   return [[before, 1100], [netWorth('2026-03-06'), 1100], [accValue(S.accounts.find(x => x.id === 'pou'), '2026-03-06'), 650]];
 `);
 
+test('Transferência entre contas à ordem: muda saldos, não conta como ganho nem gasto', `
+  S = normalize(${base});
+  S.accounts.find(x => x.id === 'san').snapshots.push({ id: 's1', date: '2026-03-01', value: 1000, at: 0 });
+  S.accounts.find(x => x.id === 'pou').snapshots.push({ id: 's2', date: '2026-03-01', value: 0, at: 0 });
+  S.transactions.push({ id: 'tr', type: 'transfer', total: 200, split: 1, amount: 200, categoryId: '', date: '2026-03-08', note: '', accountId: 'san', toAccountId: 'pou' });
+  MEMO.clear(); const s = summary('2026-03');
+  // banco: 1000 − 400 (renda) − 200 = 400; poupança: 200; mês: ganho 1000, gastos 400
+  return [[accValue(S.accounts.find(x => x.id === 'san'), '2026-03-10'), 400], [accValue(S.accounts.find(x => x.id === 'pou'), '2026-03-10'), 200], [s.income, 1000], [s.consumo, 400], [s.poupado, 600]];
+`);
+
 test('Juros: 15 754,26 € a 2,5% com 28% de IRS = 23,63 €/mês', `
   S = normalize(${base});
   const a = S.accounts.find(x => x.id === 'pou'); a.rate = 2.5; a.tax = 28;
