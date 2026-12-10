@@ -177,16 +177,16 @@ details.card[open] summary::after{transform:rotate(-90deg)}
 .mgrid button.on{background:var(--pri);border-color:var(--pri);color:var(--on-pri)}
 .mgrid button.on.now::after{background:var(--on-pri)}
 .mlabel>span:first-child{white-space:nowrap}
-:root{--hl:color-mix(in srgb,var(--pri) 16%,transparent)}
+:root{--hl:color-mix(in srgb,var(--bg),var(--ink) 6%)}
 @media (hover:hover){
   .mbar>button:not(.mlabel):hover,.ycal button:hover,.msw button:hover,.yrow button:hover{background:var(--hl)}
-  .mgrid button:not(.on):hover{background:var(--hl);border-color:color-mix(in srgb,var(--pri) 40%,transparent)}
-  .row:hover{background:color-mix(in srgb,var(--pri) 8%,transparent)}
+  .mgrid button:not(.on):not(:disabled):hover{background:var(--hl)}
+  .row:hover{background:var(--hl)}
   .btn:not(.pri):hover,.actions button:not(.pri):hover,.x:hover{background:var(--hl)}
-  .seg span:hover{background:color-mix(in srgb,var(--pri) 12%,transparent)}
+  .seg span:hover{background:var(--hl)}
   .seg input:checked+span:hover{background:var(--pri)}
   #tabs button:hover{color:var(--ink)}
-  .pal:hover{border-color:var(--pri)}
+  .pal:hover{background:var(--hl)}
 }
 .impact{font-size:13px;margin:6px 0;padding:8px 10px;border-radius:10px;background:color-mix(in srgb,var(--k-des) 18%,transparent);color:var(--ink)}
 .impact.off{background:color-mix(in srgb,var(--mute) 12%,transparent)}
