@@ -325,7 +325,7 @@ function wireTypeCat(f) {
     if (c && (c.kind === 'receita') !== inc) f.elements.categoryId.value = firstCat(f.elements.type.value);
   }));
 }
-const SPLITS = [[1, 'Eu'], [2, '/ 2'], [3, '/ 3'], [4, '/ 4']];
+const SPLITS = [[1, '1'], [2, '2'], [3, '3'], [4, '4']];
 const splitSeg = sel => `<div class="f"><span>Dividir</span><div class="seg" style="margin:0">${SPLITS.map(([v, l]) => `<label><input type="radio" name="split" value="${v}" ${+sel === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div><div class="mute splitHint"></div></div>`;
 function wireSplit(f, totalName = 'amount', label = 'A tua parte') {
   const up = () => { const n = +f.elements.split.value || 1, t = num(f.elements[totalName].value); f.querySelector('.splitHint').innerHTML = n > 1 && t ? `Total ${fmt(t)} → ${label.toLowerCase()}: <b>${fmt(t / n)}</b>` : ''; };
@@ -756,7 +756,7 @@ function vSettings() {
     <button class="btn" data-act="example">Carregar exemplo</button><button class="btn danger" data-act="reset">Apagar tudo</button></div>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
   </details>
-  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 20</div>`;
+  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 21</div>`;
 }
 
 /* ---------- Formulários ---------- */
