@@ -177,7 +177,7 @@ details.card[open] summary::after{transform:rotate(-90deg)}
 .mgrid button.on{background:var(--pri);border-color:var(--pri);color:var(--on-pri)}
 .mgrid button.on.now::after{background:var(--on-pri)}
 .mlabel>span:first-child{white-space:nowrap}
-:root{--hl:color-mix(in srgb,var(--bg),var(--ink) 6%)}
+:root{--hl:color-mix(in srgb,var(--bg) 55%,transparent)}
 @media (hover:hover){
   .mbar>button:not(.mlabel):hover,.ycal button:hover,.msw button:hover,.yrow button:hover{background:var(--hl)}
   .mgrid button:not(.on):not(:disabled):hover{background:var(--hl)}
