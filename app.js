@@ -23,8 +23,9 @@ const ymLabel = ym => { const [y, m] = ymParts(ym); return `${MESES[m - 1]} ${y}
 const ymShort = ym => { const [y, m] = ymParts(ym); return `${MESES[m - 1].slice(0, 3)} ${y}`; };
 const dateLabel = d => { const [y, m, dd] = d.split('-').map(Number); return `${dd} de ${MESES[m - 1]}`; };
 const KINDS = { necessidade: 'Essencial', desejo: 'Extra', poupanca: 'Poupança', receita: 'Ganho' };
-const KIND_COLORS = { necessidade: '#2563eb', desejo: '#d97706', poupanca: '#0f766e' };
-const STATUS_COLORS = { pos: '#15803d', neg: '#c2410c', warn: '#b45309' };
+const KIND_COLORS = { necessidade: '#153462', desejo: '#b2ae5c', poupanca: '#4fa095' };
+const STATUS_COLORS = { pos: '#1e8a6f', neg: '#c0502f', warn: '#8a7f1f' };
+const OLD_DEFAULTS = ['#2563eb', '#d97706', '#0f766e', '#15803d', '#c2410c', '#b45309'];
 const STATUS_LABELS = { pos: 'Positivo', neg: 'Negativo', warn: 'Aviso' };
 const KINDS_PL = { necessidade: 'Essenciais', desejo: 'Extras', poupanca: 'Poupança' };
 const FREQ = { 1: 'Mensal', 2: 'Bimestral', 3: 'Trimestral', 6: 'Semestral', 12: 'Anual' };
@@ -45,7 +46,7 @@ const DEFAULT_CATS = [
 ];
 
 function baseState() {
-  const s = { version: 1, migrated: 2, forecast: { occ: null }, theme: { color: '', appName: 'Piggle', kinds: { ...KIND_COLORS }, status: { ...STATUS_COLORS } }, rules: { necessidade: 50, desejo: 30, poupanca: 20 }, groups: [], categories: [], recurring: [], transactions: [], plans: [], accounts: [] };
+  const s = { version: 1, migrated: 2, forecast: { occ: null }, theme: { color: '', appName: 'Piggle', kinds: {}, status: {} }, rules: { necessidade: 50, desejo: 30, poupanca: 20 }, groups: [], categories: [], recurring: [], transactions: [], plans: [], accounts: [] };
   for (const [g, cats] of DEFAULT_CATS) {
     const gid = uid(); s.groups.push({ id: gid, name: g });
     for (const [n, k] of cats) s.categories.push({ id: uid(), groupId: gid, name: n, kind: k, budget: null });
@@ -139,8 +140,10 @@ function normalize(s) {
   s.rules = Object.assign({ necessidade: 50, desejo: 30, poupanca: 20 }, s.rules || {});
   s.recurring.forEach(r => { r.skips = r.skips || []; r.freq = +r.freq || 1; r.actuals = r.actuals || {}; r.variable = !!r.variable; });
   s.theme = Object.assign({ color: '', appName: 'Piggle' }, s.theme || {});
-  s.theme.kinds = Object.assign({ ...KIND_COLORS }, s.theme.kinds || {});
-  s.theme.status = Object.assign({ ...STATUS_COLORS }, s.theme.status || {});
+  // Só se guardam cores escolhidas pela pessoa; as predefinidas vêm do CSS (e mudam com o modo escuro).
+  const keep = (o, def) => Object.fromEntries(Object.entries(o || {}).filter(([k, v]) => v && !OLD_DEFAULTS.includes(v.toLowerCase()) && v.toLowerCase() !== def[k]));
+  s.theme.kinds = keep(s.theme.kinds, KIND_COLORS); s.theme.status = keep(s.theme.status, STATUS_COLORS);
+  if (s.theme.color && OLD_DEFAULTS.includes(s.theme.color.toLowerCase())) s.theme.color = '';
   s.plans.forEach(p => { p.contributions = p.contributions || []; });
   s.accounts.forEach(a => { a.contributions = a.contributions || []; a.snapshots = a.snapshots || []; });
   migrateNames(s); migrate2(s);
@@ -548,8 +551,8 @@ function vSettings() {
     <form data-form="look">${field('Nome no topo da Home', `<input name="appName" value="${esc(S.theme.appName)}">`)}
     <div class="f"><span>Cor principal</span><div class="swatches">${COLORS.map(c => `<label><input type="radio" name="color" value="${c}" ${(S.theme.color || COLORS[0]) === c ? 'checked' : ''}><i style="background:${c}"></i></label>`).join('')}
     <label class="custom"><input type="color" name="custom" value="${S.theme.color || COLORS[0]}"><i>+</i></label></div></div>
-    <div class="f"><span>Cores da regra</span><div class="f2" style="grid-template-columns:1fr 1fr 1fr">${['necessidade', 'desejo', 'poupanca'].map(k => `<label class="f" style="margin:0"><span>${KINDS_PL[k]}</span><input type="color" name="k_${k}" value="${S.theme.kinds[k]}" style="height:44px;padding:4px"></label>`).join('')}</div></div>
-    <div class="f"><span>Cores dos números</span><div class="f2" style="grid-template-columns:1fr 1fr 1fr">${Object.keys(STATUS_COLORS).map(k => `<label class="f" style="margin:0"><span class="${k}">${STATUS_LABELS[k]}</span><input type="color" name="s_${k}" value="${S.theme.status[k]}" style="height:44px;padding:4px"></label>`).join('')}</div>
+    <div class="f"><span>Cores da regra</span><div class="f2" style="grid-template-columns:1fr 1fr 1fr">${['necessidade', 'desejo', 'poupanca'].map(k => `<label class="f" style="margin:0"><span>${KINDS_PL[k]}</span><input type="color" name="k_${k}" value="${S.theme.kinds[k] || KIND_COLORS[k]}" style="height:44px;padding:4px"></label>`).join('')}</div></div>
+    <div class="f"><span>Cores dos números</span><div class="f2" style="grid-template-columns:1fr 1fr 1fr">${Object.keys(STATUS_COLORS).map(k => `<label class="f" style="margin:0"><span class="${k}">${STATUS_LABELS[k]}</span><input type="color" name="s_${k}" value="${S.theme.status[k] || STATUS_COLORS[k]}" style="height:44px;padding:4px"></label>`).join('')}</div>
     <div class="mute">Positivo: poupado, ganhos, objetivo atingido. Negativo: excessos e valores abaixo de zero. Aviso: goals atrasados.</div></div>
     <button class="btn pri wide">Guardar aparência</button> <button type="button" class="btn wide" data-act="reset-look">Repor cores originais</button></form>
   </details>
@@ -759,13 +762,14 @@ function importData(file) {
 }
 
 /* ---------- Render e eventos ---------- */
-const COLORS = ['#0f766e', '#ec4899', '#2563eb', '#7c3aed', '#dc2626', '#ea580c', '#ca8a04', '#16a34a', '#334155'];
+const COLORS = ['#4fa095', '#153462', '#2a64b5', '#069e7d', '#8a8f3c', '#ec4899', '#7c3aed', '#dc2626', '#ea580c'];
 function applyTheme() {
   const c = S.theme.color, st = document.documentElement.style;
   if (c) { st.setProperty('--pri', c); st.setProperty('--pri-soft', c + '26'); } else ['--pri', '--pri-soft'].forEach(k => st.removeProperty(k));
-  for (const [k, v] of Object.entries(S.theme.status)) st.setProperty('--' + k, v);
-  const K = S.theme.kinds; st.setProperty('--k-nec', K.necessidade); st.setProperty('--k-des', K.desejo); st.setProperty('--k-pou', K.poupanca);
-  document.querySelector('meta[name=theme-color]').content = c || '#0f766e';
+  for (const k of Object.keys(STATUS_COLORS)) S.theme.status[k] ? st.setProperty('--' + k, S.theme.status[k]) : st.removeProperty('--' + k);
+  const VARS = { necessidade: '--k-nec', desejo: '--k-des', poupanca: '--k-pou' };
+  for (const [k, v] of Object.entries(VARS)) S.theme.kinds[k] ? st.setProperty(v, S.theme.kinds[k]) : st.removeProperty(v);
+  document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#F6F6C9';
 }
 const TITLES = { home: 'Piggle', mov: 'Movimentos', plans: 'Goals', wealth: 'Total', settings: 'Definições' };
 function render() {
@@ -800,7 +804,7 @@ document.addEventListener('click', e => {
     case 'new-group': openGroup(); break;
     case 'edit-rec': openSection = 'fixed'; openRec(id); break;
     case 'new-rec': openSection = 'fixed'; openRec(); break;
-    case 'reset-look': S.theme = { appName: S.theme.appName, color: '', kinds: { ...KIND_COLORS }, status: { ...STATUS_COLORS } }; openSection = 'look'; commit(); break;
+    case 'reset-look': S.theme = { appName: S.theme.appName, color: '', kinds: {}, status: {} }; openSection = 'look'; commit(); break;
     case 'export': exportData(); break;
     case 'import': $('#importFile').click(); break;
     case 'example': if (confirm('Substituir os dados atuais por dados de exemplo?')) { S = exampleState(); vm = curYM(); openSection = ''; commit(); view = 'home'; render(); } break;
@@ -815,8 +819,9 @@ document.addEventListener('submit', e => {
   if (f.dataset.form === 'occ') { e.preventDefault(); S.forecast.occ = Math.max(0, r2(num(f.elements.occ.value))); commit(); return; }
   if (f.dataset.form === 'look') {
     e.preventDefault();
+    const pick = (def, pre) => Object.fromEntries(Object.keys(def).map(k => [k, f.elements[pre + k].value.toLowerCase()]).filter(([k, v]) => v !== def[k]));
     const picked = f.elements.color.value || f.elements.custom.value;
-    S.theme = { appName: f.elements.appName.value.trim() || 'Piggle', color: picked === COLORS[0] ? '' : picked, kinds: { necessidade: f.elements.k_necessidade.value, desejo: f.elements.k_desejo.value, poupanca: f.elements.k_poupanca.value }, status: { pos: f.elements.s_pos.value, neg: f.elements.s_neg.value, warn: f.elements.s_warn.value } };
+    S.theme = { appName: f.elements.appName.value.trim() || 'Piggle', color: picked === COLORS[0] ? '' : picked, kinds: pick(KIND_COLORS, 'k_'), status: pick(STATUS_COLORS, 's_') };
     openSection = 'look'; commit(); return;
   }
   if (f.dataset.form !== 'rules') return; e.preventDefault();
