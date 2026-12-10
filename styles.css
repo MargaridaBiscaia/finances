@@ -213,3 +213,10 @@ html{touch-action:manipulation;-webkit-text-size-adjust:100%}
 .actions{flex-wrap:wrap;gap:8px}
 .actions button{flex:1 1 0;min-width:0;padding:10px 6px;font-size:14px;line-height:1.2}
 .actions .pri{flex:1 1 100%;order:-1}
+.f select{padding-right:34px;text-overflow:ellipsis}
+.grid2b{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.grid2b .btn{width:100%}
+details.card summary::after{content:'▾';transform:none!important;font-size:14px}
+details.card[open] summary::after{content:'▴'}
+.grid2b .btn{white-space:nowrap;font-size:15px;padding:10px 6px}
+form[data-form="start"]+.mute{margin-top:6px}

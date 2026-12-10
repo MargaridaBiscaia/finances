@@ -1019,14 +1019,14 @@ function vSettings() {
     <button class="btn pri wide">Guardar aparência</button> <button type="button" class="btn wide" data-act="reset-look">Limpar ajustes finos</button></form>
   </details>
   <details class="card" ${op('data')} data-sec="data"><summary>Dados e cópia de segurança</summary>
-    <form data-form="start" class="f2" style="align-items:end;margin-top:8px">${field('Os dados começam em', monthIn('startMonth', firstYM()))}<button class="btn">Guardar início</button></form>
+    <form data-form="start" style="margin-top:8px">${field('Os dados começam em', monthIn('startMonth', firstYM()))}<button class="btn wide" style="margin-top:0">Guardar início</button></form>
     <div class="mute">Não se pode andar para meses antes deste. Movimentos anteriores deixam de contar.</div>
     <div class="note">Os dados ficam guardados apenas neste dispositivo. Para passar do telemóvel para o computador (ou fazer cópia de segurança), exporta aqui e importa no outro lado.</div>
-    <div class="btns"><button class="btn" data-act="export">Exportar</button><button class="btn" data-act="import">Importar</button>
+    <div class="btns grid2b"><button class="btn" data-act="export">Exportar</button><button class="btn" data-act="import">Importar</button>
     <button class="btn" data-act="example">Carregar exemplo</button><button class="btn danger" data-act="reset">Apagar tudo</button></div>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
   </details>
-  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 46</div>`;
+  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 47</div>`;
 }
 
 /* ---------- Formulários ---------- */
