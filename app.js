@@ -46,7 +46,7 @@ const DEFAULT_CATS = [
 ];
 
 function baseState() {
-  const s = { version: 1, migrated: 2, forecast: { occ: null }, theme: { color: '', appName: 'Piggle', kinds: {}, status: {}, palette: 'mar', custom: [] }, rules: { necessidade: 50, desejo: 30, poupanca: 20 }, groups: [], categories: [], recurring: [], transactions: [], plans: [], accounts: [] };
+  const s = { version: 1, migrated: 2, trips: [], forecast: { occ: null }, theme: { color: '', appName: 'Piggle', kinds: {}, status: {}, palette: 'mar', custom: [] }, rules: { necessidade: 50, desejo: 30, poupanca: 20 }, groups: [], categories: [], recurring: [], transactions: [], plans: [], accounts: [] };
   for (const [g, cats] of DEFAULT_CATS) {
     const gid = uid(); s.groups.push({ id: gid, name: g });
     for (const [n, k] of cats) s.categories.push({ id: uid(), groupId: gid, name: n, kind: k, budget: null });
@@ -138,7 +138,7 @@ function normalize(s) {
   const b = baseState();
   for (const k of ['groups', 'categories', 'recurring', 'transactions', 'plans', 'accounts']) if (!Array.isArray(s[k])) s[k] = k === 'groups' || k === 'categories' ? b[k] : [];
   s.rules = Object.assign({ necessidade: 50, desejo: 30, poupanca: 20 }, s.rules || {});
-  s.recurring.forEach(r => { r.skips = r.skips || []; r.freq = +r.freq || 1; r.actuals = r.actuals || {}; r.variable = !!r.variable; r.offMonths = r.offMonths || []; });
+  s.recurring.forEach(r => { r.skips = r.skips || []; r.freq = +r.freq || 1; r.actuals = r.actuals || {}; r.variable = !!r.variable; r.offMonths = r.offMonths || []; r.split = +r.split || 1; });
   s.theme = Object.assign({ color: '', appName: 'Piggle' }, s.theme || {});
   // Só se guardam cores escolhidas pela pessoa; as predefinidas vêm do CSS (e mudam com o modo escuro).
   const keep = (o, def) => Object.fromEntries(Object.entries(o || {}).filter(([k, v]) => v && !OLD_DEFAULTS.includes(v.toLowerCase()) && v.toLowerCase() !== def[k]));
@@ -149,6 +149,7 @@ function normalize(s) {
   s.accounts.forEach(a => { a.contributions = a.contributions || []; a.snapshots = a.snapshots || []; });
   migrateNames(s); migrate2(s);
   s.forecast = Object.assign({ occ: null }, s.forecast || {});
+  s.trips = s.trips || [];
   s.version = 1; return s;
 }
 let S = load();
@@ -174,7 +175,7 @@ function monthItems(m) {
     const d = diffM(r.start, m);
     if (d < 0 || (r.end && diffM(m, r.end) < 0) || d % (r.freq || 1) || r.skips.includes(m) || r.offMonths.includes(+m.slice(5))) continue;
     const real = r.variable ? r.actuals[m] : undefined, pending = r.variable && real == null;
-    out.push({ id: `r:${r.id}:${m}`, rid: r.id, date: `${m}-${pad(Math.min(r.day || 1, 28))}`, type: r.type, amount: pending ? estimate(r, m) : (real ?? r.amount), categoryId: r.categoryId, note: r.name, src: 'r', pending, future: diffM(curYM(), m) > 0 });
+    out.push({ id: `r:${r.id}:${m}`, rid: r.id, date: `${m}-${pad(Math.min(r.day || 1, 28))}`, type: r.type, amount: r2((pending ? estimate(r, m) : (real ?? r.amount)) / (r.split || 1)), split: r.split || 1, categoryId: r.categoryId, note: r.name, src: 'r', pending, future: diffM(curYM(), m) > 0 });
   }
   return out.sort((a, b) => b.date.localeCompare(a.date) || (a.src === 'r') - (b.src === 'r'));
 }
@@ -250,7 +251,7 @@ function planCalc(p) {
   let spent = 0;
   {
     for (let m = p.start; diffM(m, p.end) >= 0 && diffM(m, cur) >= 0; m = addM(m, 1))
-      for (const it of monthItems(m)) if (it.type === 'expense' && ((p.categoryId && it.categoryId === p.categoryId) || it.planId === p.id)) spent += it.amount;
+      for (const it of monthItems(m)) if (it.type === 'expense' && ((p.categoryId && it.categoryId === p.categoryId) || it.planId === p.id || (p.tripId && it.tripId === p.tripId))) spent += it.amount;
   }
   let status, cls;
   if (saved >= p.target) { status = 'Objetivo atingido'; cls = 'pos'; }
@@ -308,6 +309,26 @@ function wireTypeCat(f) {
     const c = cat(f.elements.categoryId.value), inc = f.elements.type.value === 'income';
     if (c && (c.kind === 'receita') !== inc) f.elements.categoryId.value = firstCat(f.elements.type.value);
   }));
+}
+const SPLITS = [[1, 'Só eu'], [2, '÷ 2'], [3, '÷ 3'], [4, '÷ 4']];
+const splitSeg = sel => `<div class="f"><span>Dividir</span><div class="seg" style="margin:0">${SPLITS.map(([v, l]) => `<label><input type="radio" name="split" value="${v}" ${+sel === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div><div class="mute splitHint"></div></div>`;
+function wireSplit(f, totalName = 'amount', label = 'A tua parte') {
+  const up = () => { const n = +f.elements.split.value || 1, t = num(f.elements[totalName].value); f.querySelector('.splitHint').innerHTML = n > 1 && t ? `Total ${fmt(t)} → ${label.toLowerCase()}: <b>${fmt(t / n)}</b>` : ''; };
+  f.querySelectorAll('input[name=split]').forEach(r => r.addEventListener('change', () => { localStorage.setItem('piggle.split', f.elements.split.value); up(); }));
+  f.elements[totalName].addEventListener('input', up); up();
+}
+const lastSplit = () => +localStorage.getItem('piggle.split') || 1;
+function tripSelect(sel) {
+  return `<select name="tripId"><option value="">— nenhuma —</option>${S.trips.map(t => `<option value="${t.id}" ${t.id === sel ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}<option value="__new">+ Nova viagem…</option></select>`;
+}
+function wireTrip(f) {
+  const sel = f.elements.tripId, box = f.querySelector('.newtrip'); if (!sel) return;
+  sel.addEventListener('change', () => { box.hidden = sel.value !== '__new'; if (!box.hidden) f.elements.nt_name.focus(); });
+}
+function resolveTrip(fd) {
+  if (fd.tripId !== '__new') return fd.tripId || '';
+  const n = (fd.nt_name || '').trim(); if (!n) { alert('Escreve o nome da viagem.'); return null; }
+  const t = { id: uid(), name: n }; S.trips.push(t); return t.id;
 }
 const typeSeg = sel => `<div class="seg">${['expense', 'income'].map(v => `<label><input type="radio" name="type" value="${v}" ${sel === v ? 'checked' : ''}><span>${v === 'expense' ? 'Despesa' : 'Ganho'}</span></label>`).join('')}</div>`;
 const moneyIn = (name, v, big = false) => `<input name="${name}" inputmode="decimal" autocomplete="off" ${big ? 'class="big"' : ''} placeholder="0,00" value="${v === '' || v == null ? '' : String(v).replace('.', ',')}">`;
@@ -367,18 +388,48 @@ function vHome() {
   <div class="card"><h3>Total<button class="btn small" data-act="tab" data-v="wealth">Detalhe</button></h3><div class="big" style="font-size:28px;font-weight:700">${fmt0(nw)}</div><div class="mute">${S.accounts.length} contas</div></div>`;
 }
 
+let movMode = 'mes';
 function vMov() {
+  const seg = `<div class="seg">${[['mes', 'Por mês'], ['trips', 'Viagens']].map(([v, l]) => `<label><input type="radio" name="mmode" value="${v}" ${movMode === v ? 'checked' : ''} data-act="mmode"><span>${l}</span></label>`).join('')}</div>`;
+  return seg + (movMode === 'trips' ? vTrips() : vMovMonth());
+}
+const tripItems = id => S.transactions.filter(t => t.tripId === id && t.type === 'expense');
+function vTrips() {
+  let h = `<div class="mute" style="margin:0 4px 6px">Uma viagem junta gastos de várias categorias e meses (voos, alojamento, jantares…). Ao registar um gasto, escolhe a viagem no campo "Viagem".</div>`;
+  const rows = S.trips.map(t => { const its = tripItems(t.id); const tot = its.reduce((a, x) => a + x.amount, 0); const ds = its.map(x => x.date).sort(); return { t, its, tot, from: ds[0], to: ds.at(-1) }; }).sort((a, b) => (b.to || '').localeCompare(a.to || ''));
+  h += rows.map(r => `<button class="card row" style="padding:14px 16px" data-act="trip" data-id="${r.t.id}"><div class="l"><div><b>${esc(r.t.name)}</b></div><div class="mute">${r.its.length} ${r.its.length === 1 ? 'gasto' : 'gastos'}${r.from ? ` · ${ymShort(r.from.slice(0, 7))}${r.to.slice(0, 7) !== r.from.slice(0, 7) ? ` → ${ymShort(r.to.slice(0, 7))}` : ''}` : ''}</div></div><div class="r">${fmt(r.tot)}</div></button>`).join('') || '<div class="empty">Ainda não tens viagens.</div>';
+  return h + `<button class="btn wide" data-act="new-trip">+ Nova viagem</button>`;
+}
+function openTrip(id) {
+  const t = S.trips.find(x => x.id === id); if (!t) return;
+  const its = tripItems(t.id).sort((a, b) => b.date.localeCompare(a.date)), tot = its.reduce((a, x) => a + x.amount, 0);
+  const byCat = {}, byMonth = {};
+  for (const x of its) { byCat[x.categoryId] = (byCat[x.categoryId] || 0) + x.amount; const m = x.date.slice(0, 7); byMonth[m] = (byMonth[m] || 0) + x.amount; }
+  const body = `<div class="gbig">${fmt(tot)}</div><div class="mute">a tua parte${its.some(x => x.split > 1) ? `, de ${fmt(its.reduce((a, x) => a + (x.total ?? x.amount), 0))} no total` : ''}</div>
+    <div class="card"><h3>Por categoria</h3>${Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([c, v]) => `<div class="kv"><span>${esc(catName(c))}</span><b>${fmt(v)}</b></div>`).join('') || '<div class="mute">Sem gastos.</div>'}</div>
+    ${Object.keys(byMonth).length > 1 ? `<div class="card"><h3>Por mês</h3>${Object.entries(byMonth).sort().map(([m, v]) => `<div class="kv"><span style="text-transform:capitalize">${ymLabel(m)}</span><b>${fmt(v)}</b></div>`).join('')}</div>` : ''}
+    <div class="card"><h3>Gastos</h3>${its.map(x => `<div class="kv"><span>${dateLabel(x.date)} · ${esc(x.note || catName(x.categoryId))}</span><b>${fmt(x.amount)}</b></div>`).join('') || '<div class="mute">Sem gastos.</div>'}</div>
+    ${field('Nome da viagem', `<input name="name" value="${esc(t.name)}">`)}`;
+  openModal({
+    title: t.name, body, submitLabel: 'Guardar nome',
+    extra: '<button type="button" class="danger" data-m="del">Apagar viagem</button>',
+    handlers: { del() { if (confirm('Apagar a viagem? Os gastos ficam, só deixam de estar agrupados.')) { S.trips = S.trips.filter(x => x !== t); S.transactions.forEach(x => { if (x.tripId === t.id) x.tripId = ''; }); S.plans.forEach(p => { if (p.tripId === t.id) p.tripId = ''; }); closeModal(); commit(); } } },
+    submit(fd) { if (!fd.name.trim()) { alert('Dá um nome à viagem.'); return false; } t.name = fd.name.trim(); commit(); }
+  });
+}
+function vMovMonth() {
   const s = summary(vm);
   if (!s.items.length) return `${msw()}<div class="empty">Sem movimentos neste mês.<br>Usa o botão + para adicionar.</div>`;
   let h = msw() + `<div class="card"><div class="grid2" style="margin:0"><div class="stat"><small>Ganho</small><b class="pos">${fmt(s.income)}</b></div><div class="stat"><small>Saídas</small><b>${fmt(s.consumo + s.poupanca)}</b></div></div></div>`;
   let day = '';
   for (const it of s.items) {
     if (it.date !== day) { if (day) h += '</div>'; day = it.date; h += `<div class="day">${dateLabel(day)}</div><div class="card" style="padding:2px 14px">`; }
-    h += `<button class="row" data-act="item" data-id="${it.id}"><div class="l"><div>${esc(it.note || catName(it.categoryId))}${it.src === 'r' ? (it.pending ? `<span class="tag fut">${it.future ? 'previsão' : 'por confirmar'}</span>` : '<span class="tag">fixo</span>') : ''}</div><div class="mute">${esc(catName(it.categoryId))}</div></div><div class="r">${amt(it)}</div></button>`;
+    h += `<button class="row" data-act="item" data-id="${it.id}"><div class="l"><div>${esc(it.note || catName(it.categoryId))}${it.src === 'r' ? (it.pending ? `<span class="tag fut">${it.future ? 'previsão' : 'por confirmar'}</span>` : '<span class="tag">fixo</span>') : ''}</div><div class="mute">${esc(catName(it.categoryId))}${it.tripId ? ` · ${esc(S.trips.find(x => x.id === it.tripId)?.name || '')}` : ''}</div></div><div class="r">${amt(it)}${it.split > 1 ? `<div class="mute" style="font-weight:500">÷${it.split} de ${fmt(it.total ?? it.amount * it.split)}</div>` : ''}</div></button>`;
   }
   return h + '</div>';
 }
 
+const goalLink = p => p.tripId ? (S.trips.find(t => t.id === p.tripId)?.name || '') : catName(p.categoryId);
 const KIND_TAG = k => k === 'spend' ? '<span class="tag gspend">Gasto planeado</span>' : '<span class="tag">Juntar dinheiro</span>';
 function goalCard(p) {
   const c = planCalc(p);
@@ -388,7 +439,7 @@ function goalCard(p) {
       <div><b>${esc(p.name)}</b>${KIND_TAG('spend')}</div>
       <div class="gbig">${fmt0(p.target)} <span class="mute">em ${ymLabel(p.end)}</span></div>
       <div class="mute">${c.left ? `daqui a ${c.left} ${c.left === 1 ? 'mês' : 'meses'} · entra na previsão de ${p.end.slice(0, 4)}` : 'mês do gasto já passou'}</div>
-      ${p.categoryId ? `${bar(c.spent, p.target, 'des')}<div class="kv"><span>Já gasto em ${esc(catName(p.categoryId))}</span><b>${fmt0(c.spent)} de ${fmt0(p.target)}</b></div>` : ''}
+      ${p.categoryId || p.tripId ? `${bar(c.spent, p.target, 'des')}<div class="kv"><span>Já gasto em ${esc(goalLink(p))}</span><b>${fmt0(c.spent)} de ${fmt0(p.target)}</b></div>` : ''}
       ${c.left && left ? `<div class="kv"><span>Para teres o dinheiro pronto</span><b>${fmt0(c.monthly)}/mês</b></div>` : ''}
       ${c.saved ? `<div class="kv"><span>Já posto de parte</span><b>${fmt0(c.saved)}</b></div>` : ''}
     </div></button></div>`;
@@ -422,7 +473,8 @@ function openPlanEdit(id, kind) {
     ${field('Nome', `<input name="name" value="${esc(d.name)}" data-save-ph="ex.: Fundo de emergência" data-spend-ph="ex.: Viagem à China">`)}
     <div class="f2">${lab('Quanto queres juntar (€)', 'Quanto vai custar (€)', moneyIn('target', d.target))}${lab('Até quando', 'Mês do gasto', `<input type="month" name="end" value="${d.end}">`)}</div>
     <div class="only-spend">${field('Categoria onde vais registar os gastos', catSelect('categoryId', d.categoryId, { newOpt: false, none: true }))}
-      <div class="mute">Assim, o que gastares nessa categoria é descontado do valor previsto, sem contar duas vezes.</div>
+      ${field('Ou a viagem onde vais juntar os gastos', tripSelect(d.tripId || '').replace('<option value="__new">+ Nova viagem…</option>', ''))}
+      <div class="mute">Assim, o que gastares nessa categoria ou viagem é descontado do valor previsto, sem contar duas vezes.</div>
       <div class="sec-h" style="margin-top:14px">Pôr dinheiro de parte (opcional)</div></div>
     <div class="f2">${lab('Começar a juntar em', 'Começar a pôr de parte em', `<input type="month" name="start" value="${d.start}">`)}${lab('Já tenho (€)', 'Já tenho de parte (€)', moneyIn('initial', d.initial))}</div>
     <div class="only-save">${field('Rentabilidade anual estimada (%)', `<input name="annualReturn" inputmode="decimal" placeholder="0 se for dinheiro parado" value="${d.annualReturn === '' ? '' : String(d.annualReturn).replace('.', ',')}">`)}</div>`;
@@ -436,7 +488,7 @@ function openPlanEdit(id, kind) {
       if (target <= 0) { alert(kind === 'spend' ? 'Indica quanto vai custar.' : 'Indica quanto queres juntar.'); return false; }
       if (!fd.end) { alert(kind === 'spend' ? 'Indica o mês do gasto.' : 'Indica até quando.'); return false; }
       if (diffM(start, fd.end) < 0) { alert('O início tem de ser antes do mês final.'); return false; }
-      const o = { kind, name: fd.name.trim(), target: r2(target), initial: r2(num(fd.initial)), start, end: fd.end, annualReturn: kind === 'spend' ? 0 : num(fd.annualReturn), categoryId: kind === 'spend' ? (fd.categoryId || '') : '' };
+      const o = { kind, name: fd.name.trim(), target: r2(target), initial: r2(num(fd.initial)), start, end: fd.end, annualReturn: kind === 'spend' ? 0 : num(fd.annualReturn), categoryId: kind === 'spend' ? (fd.categoryId || '') : '', tripId: kind === 'spend' ? (fd.tripId || '') : '' };
       if (p) Object.assign(p, o); else S.plans.push({ id: uid(), contributions: [], ...o });
       commit();
     }
@@ -464,7 +516,7 @@ function openPlan(id) {
   const body = spend ? `${KIND_TAG('spend')}
     <div class="gbig" style="margin-top:8px">${fmt(p.target)}</div><div class="mute">em ${ymLabel(p.end)}${c.left ? ` · daqui a ${c.left} ${c.left === 1 ? 'mês' : 'meses'}` : ''}</div>
     <div class="note">Este valor entra como gasto previsto em ${ymLabel(p.end)} e reduz a poupança prevista de ${p.end.slice(0, 4)}. <button type="button" class="btn small" data-m="annual">Ver previsão de ${p.end.slice(0, 4)}</button></div>
-    ${p.categoryId ? `<div class="card"><h3>Gastos em ${esc(catName(p.categoryId))}</h3>${bar(c.spent, p.target, 'des')}<div class="kv"><span>Já gasto</span><b>${fmt(c.spent)}</b></div><div class="kv"><span>Ainda disponível</span><b class="${p.target - c.spent >= 0 ? 'pos' : 'neg'}">${fmt(p.target - c.spent)}</b></div></div>` : '<div class="mute" style="margin-top:8px">Sem categoria associada: os gastos reais não são descontados. Associa uma em Editar goal.</div>'}
+    ${p.categoryId || p.tripId ? `<div class="card"><h3>Gastos em ${esc(goalLink(p))}</h3>${bar(c.spent, p.target, 'des')}<div class="kv"><span>Já gasto</span><b>${fmt(c.spent)}</b></div><div class="kv"><span>Ainda disponível</span><b class="${p.target - c.spent >= 0 ? 'pos' : 'neg'}">${fmt(p.target - c.spent)}</b></div></div>` : '<div class="mute" style="margin-top:8px">Sem categoria nem viagem associada: os gastos reais não são descontados. Associa uma em Editar goal.</div>'}
     ${c.left ? `<div class="kv"><span>Para teres o dinheiro pronto</span><b>${fmt(c.monthly)}/mês</b></div>` : ''}
     <div class="kv"><span>Já posto de parte</span><b>${fmt(c.saved)}</b></div>
     ${entries}`
@@ -578,8 +630,9 @@ function vSettings() {
 /* ---------- Formulários ---------- */
 function openTx(id) {
   const t = id ? S.transactions.find(x => x.id === id) : null;
-  const d = t || { type: 'expense', amount: '', categoryId: firstCat('expense'), date: vm === curYM() ? todayStr() : `${vm}-01`, note: '', planId: '' };
-  const body = typeSeg(d.type) + field('Valor (€)', moneyIn('amount', d.amount, true)) + field('Categoria', catSelect('categoryId', d.categoryId)) + newCatFields()
+  const d = t || { type: 'expense', amount: '', categoryId: firstCat('expense'), date: vm === curYM() ? todayStr() : `${vm}-01`, note: '', planId: '', tripId: '', split: lastSplit() };
+  const body = typeSeg(d.type) + field('Valor total (€)', moneyIn('amount', t ? (t.total ?? t.amount) : '', true)) + splitSeg(d.split || 1) + field('Categoria', catSelect('categoryId', d.categoryId)) + newCatFields()
+    + field('Viagem (opcional)', tripSelect(d.tripId)) + `<div class="newtrip" hidden>${field('Nome da nova viagem', '<input name="nt_name" placeholder="ex.: Douro, Budapeste">')}</div>`
     + `<div class="f2">${field('Data', `<input type="date" name="date" value="${d.date}">`)}${field('Nota', `<input name="note" value="${esc(d.note)}" placeholder="opcional">`)}</div>`
     + (S.plans.length ? field('Associar a um goal (opcional)', `<select name="planId"><option value="">— nenhum —</option>${S.plans.map(p => `<option value="${p.id}" ${p.id === d.planId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>`) : '');
   const f = openModal({
@@ -590,13 +643,15 @@ function openTx(id) {
       const amount = num(fd.amount);
       if (amount <= 0) { alert('Indica um valor maior que zero.'); return false; }
       if (!fd.date) { alert('Indica a data.'); return false; }
+      const tripId = resolveTrip(fd); if (tripId === null) return false;
       const categoryId = resolveCat(fd); if (!categoryId) return false;
-      const o = { type: fd.type, amount: r2(amount), categoryId, date: fd.date, note: (fd.note || '').trim(), planId: fd.planId || '' };
+      const split = +fd.split || 1;
+      const o = { type: fd.type, total: r2(amount), split, amount: r2(amount / split), categoryId, date: fd.date, note: (fd.note || '').trim(), planId: fd.planId || '', tripId };
       if (t) Object.assign(t, o); else S.transactions.push({ id: uid(), ...o });
       vm = fd.date.slice(0, 7); commit();
     }
   });
-  wireNewCat(f); wireTypeCat(f);
+  wireNewCat(f); wireTypeCat(f); wireSplit(f); wireTrip(f);
   if (!t) setTimeout(() => f.elements.amount.focus(), 60);
 }
 
@@ -606,7 +661,7 @@ function openRec(id, month) {
   const body = typeSeg(d.type) + field('Nome', `<input name="name" value="${esc(d.name)}" placeholder="ex.: Ginásio">`)
     + `<div class="seg">${[['0', 'Valor sempre igual'], ['1', 'Valor varia']].map(([v, l]) => `<label><input type="radio" name="variable" value="${v}" ${(d.variable ? '1' : '0') === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
     <div class="mute">"Valor varia" serve para salário, subsídio de alimentação, luz, água… A app estima o valor e pede-te para confirmares o real em cada mês.</div>`
-    + field('Valor (€) — no caso de variar, é a estimativa inicial', moneyIn('amount', d.amount))
+    + field('Valor total (€) — no caso de variar, é a estimativa inicial', moneyIn('amount', d.amount)) + splitSeg(d.split || 1)
     + field('Categoria', catSelect('categoryId', d.categoryId)) + newCatFields()
     + `<div class="f2">${field('Frequência', `<select name="freq">${Object.entries(FREQ).map(([k, v]) => `<option value="${k}" ${+k === d.freq ? 'selected' : ''}>${v}</option>`).join('')}</select>`)}${field('Dia do mês', `<input name="day" inputmode="numeric" value="${d.day}">`)}</div>`
     + `<div class="f2">${field('Começa em', `<input type="month" name="start" value="${d.start}">`)}${field('Termina em (opcional)', `<input type="month" name="end" value="${d.end || ''}">`)}</div>`
@@ -627,18 +682,20 @@ function openRec(id, month) {
       if (!fd.start) { alert('Indica o mês de início.'); return false; }
       if (fd.end && diffM(fd.start, fd.end) < 0) { alert('O fim tem de ser depois do início.'); return false; }
       const categoryId = resolveCat(fd); if (!categoryId) return false;
-      const o = { offMonths: [...f.querySelectorAll('input[name=off]:checked')].map(x => +x.value), name: fd.name.trim(), type: fd.type, amount: r2(amount), categoryId, freq: +fd.freq, day: Math.min(31, Math.max(1, Math.round(num(fd.day)) || 1)), start: fd.start, end: fd.end || null, variable: fd.variable === '1' };
+      const o = { split: +fd.split || 1, offMonths: [...f.querySelectorAll('input[name=off]:checked')].map(x => +x.value), name: fd.name.trim(), type: fd.type, amount: r2(amount), categoryId, freq: +fd.freq, day: Math.min(31, Math.max(1, Math.round(num(fd.day)) || 1)), start: fd.start, end: fd.end || null, variable: fd.variable === '1' };
       if (r) Object.assign(r, o); else S.recurring.push({ id: uid(), skips: [], actuals: {}, ...o });
       commit();
     }
   });
+  wireSplit(f);
   wireNewCat(f); wireTypeCat(f);
 }
 
 function openConfirm(r, m) {
   const real = r.actuals[m], est = estimate(r, m);
   const body = `<div class="mute">${ymLabel(m)} · ${esc(catName(r.categoryId))}</div>
-    ${field(real == null ? `Valor real (estimativa: ${fmt(est)})` : 'Valor real', moneyIn('amount', real ?? est, true))}
+    ${field(real == null ? `Valor ${r.split > 1 ? 'total ' : ''}real (estimativa: ${fmt(est)})` : `Valor ${r.split > 1 ? 'total ' : ''}real`, moneyIn('amount', real ?? est, true))}
+    ${r.split > 1 ? `<div class="mute" id="cshare"></div>` : ''}
     ${real != null ? `<div class="mute">Confirmado. A estimativa para este mês era ${fmt(est)}.</div>` : ''}`;
   const f = openModal({
     title: r.name, body, submitLabel: 'Confirmar',
@@ -650,6 +707,7 @@ function openConfirm(r, m) {
     },
     submit(fd) { const a = num(fd.amount); if (a < 0) { alert('O valor não pode ser negativo.'); return false; } r.actuals[m] = r2(a); commit(); }
   });
+  if (r.split > 1) { const up = () => { $('#cshare').innerHTML = `Dividido por ${r.split}: a tua parte é <b>${fmt(num(f.elements.amount.value) / r.split)}</b>`; }; f.elements.amount.addEventListener('input', up); up(); }
   setTimeout(() => { f.elements.amount.focus(); f.elements.amount.select(); }, 60);
 }
 
@@ -861,6 +919,9 @@ document.addEventListener('click', e => {
     case 'setm': vm = b.dataset.m; render(); break;
     case 'mnext': vm = addM(vm, 1); render(); break;
     case 'wmode': wealthMode = b.value; render(); break;
+    case 'mmode': movMode = b.value; render(); break;
+    case 'trip': openTrip(id); break;
+    case 'new-trip': { const n = prompt('Nome da viagem (ex.: Douro, Budapeste)'); if (n && n.trim()) { S.trips.push({ id: uid(), name: n.trim() }); commit(); } break; }
     case 'yprev': fy--; render(); break;
     case 'ynext': fy++; render(); break;
     case 'annual': fy = +b.dataset.y; wealthMode = 'anual'; view = 'wealth'; render(); window.scrollTo(0, 0); break;
