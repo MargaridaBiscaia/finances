@@ -1,7 +1,7 @@
 // Service worker: network first (instant updates), cache as offline fallback.
-const CACHE = 'piggle-v45';
+const CACHE = 'piggle-v46';
 const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest',
-  'icons/piggle2-180.png', 'icons/piggle2-192.png', 'icons/piggle2-512.png'];
+  'icons/piggle3-180.png', 'icons/piggle3-192.png', 'icons/piggle3-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
