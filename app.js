@@ -344,7 +344,7 @@ function vHome() {
   </div>
   ${pend.length ? `<div class="card"><h3>Por confirmar (${pend.length})</h3><div class="mute">Valores estimados. Toca para pores o valor real.</div>${pend.map(it => `<button class="row" data-act="item" data-id="${it.id}"><div class="l"><div>${esc(it.note)}</div><div class="mute">estimado</div></div><div class="r">${amt(it)}</div></button>`).join('')}</div>` : ''}
   <div class="card"><h3>Regra ${R.necessidade}/${R.desejo}/${R.poupanca}<button class="btn small" data-act="tab" data-v="settings" data-open="rules">Ajustar</button></h3>
-    ${s.income ? ruleRow('necessidade', 'nec') + ruleRow('desejo', 'des') + ruleRow('poupanca', 'pou') : '<div class="mute">Ainda não há ganhos neste mês. Adiciona o teu salário em Definições › Fixos.</div>'}
+    ${s.income ? ruleRow('necessidade', 'nec') + ruleRow('desejo', 'des') + ruleRow('poupanca', 'pou') : '<div class="mute">Ainda não há ganhos neste mês. Adiciona o teu salário em Definições › Despesas fixas.</div>'}
   </div>
   ${cats.length ? `<div class="card"><h3>Gastos por categoria</h3><div class="mute">Tudo o que gastaste este mês, do maior para o menor. As categorias com limite mensal mostram quanto ainda podes gastar.</div>${cats.map(c => { const v = s.byCat[c.id] || 0;
     if (!c.budget) return `<div class="kv"><span>${esc(c.name)}<span class="kind ${c.kind}">${KINDS[c.kind]}</span></span><b>${fmt0(v)}</b></div>`;
@@ -531,7 +531,7 @@ function vSettings() {
   const R = S.rules, tot = R.necessidade + R.desejo + R.poupanca;
   const op = k => openSection === k ? 'open' : '';
   return `
-  <details class="card" ${op('rules')} data-sec="rules"><summary>Regra de percentagens</summary>
+  <details class="card" ${op('rules')} data-sec="rules"><summary>Budget rule</summary>
     <form data-form="rules"><div class="mute" style="margin-top:8px">Como queres dividir o que recebes por mês.</div>
     <div class="f2" style="grid-template-columns:1fr 1fr 1fr">${['necessidade', 'desejo', 'poupanca'].map(k => field(KINDS_PL[k] + ' %', `<input name="${k}" inputmode="decimal" value="${R[k]}">`)).join('')}</div>
     <div class="mute">Soma atual: <b class="${tot === 100 ? 'pos' : 'neg'}">${tot}%</b></div>
@@ -543,12 +543,12 @@ function vSettings() {
       ${S.categories.filter(c => c.groupId === g.id).map(c => `<button class="row" data-act="edit-cat" data-id="${c.id}"><div class="l"><div>${esc(c.name)}<span class="kind ${c.kind}">${KINDS[c.kind]}</span></div></div><div class="r mute">${c.budget ? fmt0(c.budget) + '/mês' : ''}</div></button>`).join('')}`).join('')}
     <button class="btn wide" data-act="new-group">+ Novo grupo</button>
   </details>
-  <details class="card" ${op('fixed')} data-sec="fixed"><summary>Fixos (salário, subscrições, renda…)</summary>
+  <details class="card" ${op('fixed')} data-sec="fixed"><summary>Despesas fixas</summary>
     <div class="mute" style="margin-top:8px">Entram automaticamente em cada mês, a partir do mês de início.</div>
     ${S.recurring.map(r => `<button class="row" data-act="edit-rec" data-id="${r.id}"><div class="l"><div>${esc(r.name)}</div><div class="mute">${FREQ[r.freq] || r.freq + ' meses'}${r.variable ? ' · varia' : ''} · ${esc(catName(r.categoryId))}${r.end ? ` · até ${ymShort(r.end)}` : ''}</div></div><div class="r">${amt(r)}</div></button>`).join('') || '<div class="empty">Sem fixos.</div>'}
     <button class="btn pri wide" data-act="new-rec">+ Novo fixo</button>
   </details>
-  <details class="card" ${op('look')} data-sec="look"><summary>Aparência</summary>
+  <details class="card" ${op('look')} data-sec="look"><summary>Colors</summary>
     <div class="f"><span>Paleta</span><div class="pals">${[...PALETTES.map(p => ({ id: p.id, name: p.name, v: DARK.matches ? p.dark : p.light, own: false })), ...S.theme.custom.map(x => ({ id: x.id, name: x.name, v: customVars(x.c), own: true }))].map(p => `
       <div class="pal ${S.theme.palette === p.id ? 'on' : ''}"><button type="button" data-act="palette" data-id="${p.id}"><span class="strip">${swatchStrip(p.v)}</span><span class="pn">${esc(p.name)}</span></button>${p.own ? `<button type="button" class="btn small" data-act="edit-palette" data-id="${p.id}">Editar</button>` : ''}</div>`).join('')}</div>
       <button type="button" class="btn wide" data-act="new-palette">+ Criar paleta</button>
