@@ -802,7 +802,7 @@ function vSettings() {
     <button class="btn" data-act="example">Carregar exemplo</button><button class="btn danger" data-act="reset">Apagar tudo</button></div>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
   </details>
-  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 26</div>`;
+  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 27</div>`;
 }
 
 /* ---------- Formulários ---------- */
@@ -1140,7 +1140,7 @@ function openPaletteEdit(id) {
     }
   });
 }
-const TITLES = { home: 'Piggle', mov: 'Movimentos', plans: 'Goals', wealth: 'Total', settings: 'Definições' };
+const TITLES = { home: 'Piggle', mov: 'Movimentos', plans: 'Goals', wealth: 'Totais', settings: 'Definições' };
 function render() {
   MEMO.clear();
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === view));
