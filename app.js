@@ -1,5 +1,5 @@
 'use strict';
-/* Piggle: app pessoal de orçamento, metas e património. Dados guardados só neste dispositivo (localStorage). */
+/* Piggle: app pessoal de orçamento, goals e património. Dados guardados só neste dispositivo (localStorage). */
 
 const KEY = 'financas.v1';
 const $ = (s, r = document) => r.querySelector(s);
@@ -22,7 +22,8 @@ const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julh
 const ymLabel = ym => { const [y, m] = ymParts(ym); return `${MESES[m - 1]} ${y}`; };
 const ymShort = ym => { const [y, m] = ymParts(ym); return `${MESES[m - 1].slice(0, 3)} ${y}`; };
 const dateLabel = d => { const [y, m, dd] = d.split('-').map(Number); return `${dd} de ${MESES[m - 1]}`; };
-const KINDS = { necessidade: 'Essencial', desejo: 'Extra', poupanca: 'Poupança', receita: 'Receita' };
+const KINDS = { necessidade: 'Essencial', desejo: 'Extra', poupanca: 'Poupança', receita: 'Plus' };
+const KIND_COLORS = { necessidade: '#2563eb', desejo: '#d97706', poupanca: '#0f766e' };
 const KINDS_PL = { necessidade: 'Essenciais', desejo: 'Extras', poupanca: 'Poupança' };
 const FREQ = { 1: 'Mensal', 2: 'Bimestral', 3: 'Trimestral', 6: 'Semestral', 12: 'Anual' };
 const ACC = { ordem: 'Conta à ordem', poupanca: 'Poupança', investimento: 'Investimento' };
@@ -31,18 +32,18 @@ const ACC = { ordem: 'Conta à ordem', poupanca: 'Poupança', investimento: 'Inv
 const DEFAULT_CATS = [
   ['Rendimentos', [['Salário', 'receita'], ['Outros rendimentos', 'receita']]],
   ['Casa', [['Renda', 'necessidade'], ['Luz/água/gás', 'necessidade'], ['Internet', 'necessidade'], ['Manutenção', 'necessidade']]],
-  ['Alimentação', [['Supermercado', 'necessidade'], ['Refeições fora', 'desejo'], ['Café', 'desejo']]],
+  ['Alimentação', [['Compras', 'necessidade'], ['Go out', 'desejo'], ['Café', 'desejo']]],
   ['Transporte', [['Combustível', 'necessidade'], ['Transportes públicos', 'necessidade'], ['Carro', 'necessidade']]],
   ['Saúde e bem-estar', [['Ginásio', 'desejo'], ['Farmácia', 'necessidade'], ['Consultas', 'necessidade']]],
   ['Subscrições', [['Streaming', 'desejo'], ['Telemóvel', 'necessidade'], ['Software', 'desejo']]],
-  ['Lazer', [['Saídas', 'desejo'], ['Hobbies', 'desejo'], ['Compras pessoais', 'desejo']]],
+  ['Lazer', [['Hobbies', 'desejo'], ['Compras pessoais', 'desejo']]],
   ['Viagens', [['Viagens', 'desejo']]],
   ['Educação', [['Doutoramento', 'necessidade'], ['Livros', 'desejo'], ['Conferências', 'necessidade']]],
   ['Poupança e investimento', [['Poupança', 'poupanca'], ['Investimento', 'poupanca']]],
 ];
 
 function baseState() {
-  const s = { version: 1, theme: { color: '', appName: 'Piggle' }, rules: { necessidade: 50, desejo: 30, poupanca: 20 }, groups: [], categories: [], recurring: [], transactions: [], plans: [], accounts: [] };
+  const s = { version: 1, migrated: 1, theme: { color: '', appName: 'Piggle', kinds: { ...KIND_COLORS } }, rules: { necessidade: 50, desejo: 30, poupanca: 20 }, groups: [], categories: [], recurring: [], transactions: [], plans: [], accounts: [] };
   for (const [g, cats] of DEFAULT_CATS) {
     const gid = uid(); s.groups.push({ id: gid, name: g });
     for (const [n, k] of cats) s.categories.push({ id: uid(), groupId: gid, name: n, kind: k, budget: null });
@@ -66,14 +67,14 @@ function exampleState() {
   R('Ginásio', 'expense', 35, 'Ginásio', 1, 5); R('Netflix e Spotify', 'expense', 19, 'Streaming', 1, 15);
   R('Telemóvel', 'expense', 15, 'Telemóvel', 1, 12); R('Seguro do carro', 'expense', 240, 'Carro', 12, 3);
   R('Trade Republic', 'expense', 150, 'Investimento', 1, 3); R('Transferência poupança', 'expense', 100, 'Poupança', 1, 3);
-  for (const [n, b] of [['Supermercado', 260], ['Refeições fora', 80], ['Saídas', 60], ['Compras pessoais', 80]]) s.categories.find(c => c.name === n).budget = b;
+  for (const [n, b] of [['Compras', 260], ['Go out', 140], ['Compras pessoais', 80]]) s.categories.find(c => c.name === n).budget = b;
   const T = (m, day, cat, a, b, note = '') => { if (m === cur && day > today) return; s.transactions.push({ id: uid(), type: 'expense', amount: between(a, b), categoryId: C(cat), date: `${m}-${pad(day)}`, note, planId: '' }); };
   for (let i = 0; i < 12; i++) {
     const m = addM(st, i);
-    for (const d of [3, 10, 17, 24]) T(m, d, 'Supermercado', 40, 72);
-    T(m, 7, 'Refeições fora', 15, 35, 'Jantar'); T(m, 21, 'Refeições fora', 12, 30, 'Almoço');
+    for (const d of [3, 10, 17, 24]) T(m, d, 'Compras', 40, 72);
+    T(m, 7, 'Go out', 15, 35, 'Jantar'); T(m, 21, 'Go out', 12, 30, 'Almoço');
     T(m, 14, 'Café', 18, 30, 'Cafés do mês'); T(m, 12, 'Combustível', 45, 62);
-    T(m, 19, 'Saídas', 20, 55); if (rnd() > 0.4) T(m, 26, 'Compras pessoais', 20, 90);
+    T(m, 19, 'Go out', 20, 55, 'Saída com amigos'); if (rnd() > 0.4) T(m, 26, 'Compras pessoais', 20, 90);
     if (rnd() > 0.7) T(m, 9, 'Livros', 12, 30);
   }
   T(addM(cur, -5), 15, 'Viagens', 360, 400, 'Fim de semana fora');
@@ -95,14 +96,40 @@ function load() {
   try { const raw = localStorage.getItem(KEY); if (raw) return normalize(JSON.parse(raw)); } catch (e) { console.error(e); }
   return baseState();
 }
+// Nomes antigos (versão inglesa e primeira versão PT) → nomes atuais. Categorias que ficam com o mesmo nome são fundidas.
+const RENAME_GROUPS = { 'Income': 'Rendimentos', 'Home': 'Casa', 'Food': 'Alimentação', 'Transport': 'Transporte', 'Health': 'Saúde e bem-estar', 'Subscriptions': 'Subscrições', 'Leisure': 'Lazer', 'Travel': 'Viagens', 'Education': 'Educação', 'Savings & investing': 'Poupança e investimento' };
+const RENAME_CATS = { 'Salary': 'Salário', 'Other income': 'Outros rendimentos', 'Rent': 'Renda', 'Utilities': 'Luz/água/gás', 'Maintenance': 'Manutenção',
+  'Groceries': 'Compras', 'Supermercado': 'Compras', 'Eating out': 'Go out', 'Refeições fora': 'Go out', 'Going out': 'Go out', 'Saídas': 'Go out', 'Coffee': 'Café',
+  'Fuel': 'Combustível', 'Public transport': 'Transportes públicos', 'Car': 'Carro', 'Gym': 'Ginásio', 'Pharmacy': 'Farmácia', 'Doctor': 'Consultas', 'Phone': 'Telemóvel',
+  'Shopping': 'Compras pessoais', 'Travel': 'Viagens', 'PhD': 'Doutoramento', 'Books': 'Livros', 'Conferences': 'Conferências', 'Savings': 'Poupança', 'Investing': 'Investimento' };
+function migrateNames(s) {
+  if ((s.migrated || 0) >= 1) return;
+  s.groups.forEach(g => { if (RENAME_GROUPS[g.name]) g.name = RENAME_GROUPS[g.name]; });
+  s.categories.forEach(c => { if (RENAME_CATS[c.name]) c.name = RENAME_CATS[c.name]; });
+  const goOut = s.categories.find(c => c.name === 'Go out'), food = s.groups.find(g => g.name === 'Alimentação');
+  if (goOut && food) goOut.groupId = food.id;
+  const keep = {};
+  for (const c of [...s.categories]) {
+    const k = c.name.toLowerCase(), first = keep[k];
+    if (!first) { keep[k] = c; continue; }
+    const swap = x => { if (x.categoryId === c.id) x.categoryId = first.id; };
+    s.transactions.forEach(swap); s.recurring.forEach(swap); s.plans.forEach(swap);
+    if (c.budget) first.budget = (first.budget || 0) + c.budget;
+    s.categories = s.categories.filter(x => x !== c);
+  }
+  s.migrated = 1;
+}
+
 function normalize(s) {
   const b = baseState();
   for (const k of ['groups', 'categories', 'recurring', 'transactions', 'plans', 'accounts']) if (!Array.isArray(s[k])) s[k] = k === 'groups' || k === 'categories' ? b[k] : [];
   s.rules = Object.assign({ necessidade: 50, desejo: 30, poupanca: 20 }, s.rules || {});
   s.recurring.forEach(r => { r.skips = r.skips || []; r.freq = +r.freq || 1; r.actuals = r.actuals || {}; r.variable = !!r.variable; });
   s.theme = Object.assign({ color: '', appName: 'Piggle' }, s.theme || {});
+  s.theme.kinds = Object.assign({ ...KIND_COLORS }, s.theme.kinds || {});
   s.plans.forEach(p => { p.contributions = p.contributions || []; });
   s.accounts.forEach(a => { a.contributions = a.contributions || []; a.snapshots = a.snapshots || []; });
+  migrateNames(s);
   s.version = 1; return s;
 }
 let S = load();
@@ -228,7 +255,7 @@ function wireTypeCat(f) {
     if (c && (c.kind === 'receita') !== inc) f.elements.categoryId.value = firstCat(f.elements.type.value);
   }));
 }
-const typeSeg = sel => `<div class="seg">${['expense', 'income'].map(v => `<label><input type="radio" name="type" value="${v}" ${sel === v ? 'checked' : ''}><span>${v === 'expense' ? 'Despesa' : 'Receita'}</span></label>`).join('')}</div>`;
+const typeSeg = sel => `<div class="seg">${['expense', 'income'].map(v => `<label><input type="radio" name="type" value="${v}" ${sel === v ? 'checked' : ''}><span>${v === 'expense' ? 'Despesa' : 'Plus'}</span></label>`).join('')}</div>`;
 const moneyIn = (name, v, big = false) => `<input name="${name}" inputmode="decimal" autocomplete="off" ${big ? 'class="big"' : ''} placeholder="0,00" value="${v === '' || v == null ? '' : String(v).replace('.', ',')}">`;
 
 /* ---------- Modal ---------- */
@@ -256,29 +283,31 @@ function vHome() {
       : (d >= 0 ? `Ainda podes gastar <b>${fmt0(d)}</b>` : `<span class="neg">Excedeste ${fmt0(-d)}</span>`);
     return `<div class="rule"><div class="hd"><b>${KINDS_PL[k]}</b><span>${fmt0(val)} de ${fmt0(t)} · ${pct(s.income ? val / s.income * 100 : 0)}/${R[k]}%</span></div>${bar(Math.max(0, val), t, cls)}<div class="mute">${msg}</div></div>`;
   };
-  const budgets = S.categories.filter(c => c.budget > 0);
+  const cats = S.categories.filter(c => c.kind !== 'receita' && c.kind !== 'poupanca' && ((s.byCat[c.id] || 0) > 0 || c.budget > 0)).sort((a, b) => (s.byCat[b.id] || 0) - (s.byCat[a.id] || 0));
   const plans = S.plans.slice(0, 4);
   const nw = netWorth();
   const pend = diffM(vm, curYM()) >= 0 ? s.items.filter(it => it.pending) : [];
   return `${msw()}
   <div class="card hero"><h3>Poupado em ${MESES[+vm.slice(5) - 1]}</h3>
     <div class="big ${s.poupado >= 0 ? 'pos' : 'neg'}">${fmt(s.poupado)}</div>
-    <div class="mute">${pct(s.taxa)} do que recebeste${s.poupanca ? ` · ${fmt0(s.poupanca)} já transferidos/investidos` : ''}</div>
-    <div class="grid2"><div class="stat"><small>Receitas</small><b>${fmt(s.income)}</b></div><div class="stat"><small>Gastos</small><b>${fmt(s.consumo)}</b></div></div>
+    <div class="mute">${pct(s.taxa)} do teu Plus${s.poupanca ? ` · ${fmt0(s.poupanca)} já transferidos/investidos` : ''}</div>
+    <div class="grid2"><div class="stat"><small>Plus</small><b>${fmt(s.income)}</b></div><div class="stat"><small>Gastos</small><b>${fmt(s.consumo)}</b></div></div>
   </div>
   ${pend.length ? `<div class="card"><h3>Por confirmar (${pend.length})</h3><div class="mute">Valores estimados. Toca para pores o valor real.</div>${pend.map(it => `<button class="row" data-act="item" data-id="${it.id}"><div class="l"><div>${esc(it.note)}</div><div class="mute">estimado</div></div><div class="r">${amt(it)}</div></button>`).join('')}</div>` : ''}
   <div class="card"><h3>Regra ${R.necessidade}/${R.desejo}/${R.poupanca}<button class="btn small" data-act="tab" data-v="settings" data-open="rules">Ajustar</button></h3>
-    ${s.income ? ruleRow('necessidade', 'nec') + ruleRow('desejo', 'des') + ruleRow('poupanca', 'pou') : '<div class="mute">Sem receitas neste mês. Adiciona o teu salário em Definições › Fixos.</div>'}
+    ${s.income ? ruleRow('necessidade', 'nec') + ruleRow('desejo', 'des') + ruleRow('poupanca', 'pou') : '<div class="mute">Ainda não há Plus neste mês. Adiciona o teu salário em Definições › Fixos.</div>'}
   </div>
-  ${budgets.length ? `<div class="card"><h3>Orçamentos do mês</h3>${budgets.map(c => { const v = s.byCat[c.id] || 0, d = c.budget - v; return `<div class="rule"><div class="hd"><b>${esc(c.name)}</b><span>${fmt0(v)} / ${fmt0(c.budget)}</span></div>${bar(v, c.budget)}<div class="mute">${d >= 0 ? `Restam ${fmt0(d)}` : `<span class="neg">Excedeste ${fmt0(-d)}</span>`}</div></div>`; }).join('')}</div>` : ''}
+  ${cats.length ? `<div class="card"><h3>Gastos por categoria</h3><div class="mute">Tudo o que gastaste este mês, do maior para o menor. As categorias com limite mensal mostram quanto ainda podes gastar.</div>${cats.map(c => { const v = s.byCat[c.id] || 0;
+    if (!c.budget) return `<div class="kv"><span>${esc(c.name)}<span class="kind ${c.kind}">${KINDS[c.kind]}</span></span><b>${fmt0(v)}</b></div>`;
+    const d = c.budget - v; return `<div class="rule"><div class="hd"><b>${esc(c.name)}</b><span>${fmt0(v)} de ${fmt0(c.budget)}</span></div>${bar(v, c.budget)}<div class="mute">${d >= 0 ? `Ainda podes gastar ${fmt0(d)}` : `<span class="neg">Passaste ${fmt0(-d)} do limite</span>`}</div></div>`; }).join('')}</div>` : ''}
   <div class="card"><h3>Ano ${y}${ys.future ? '<span class="tag fut">previsão</span>' : ''}</h3>
     <div class="grid2"><div class="stat"><small>Poupado ${ys.future ? 'previsto' : 'até agora'}</small><b class="${ys.poupado >= 0 ? 'pos' : 'neg'}">${fmt0(ys.poupado)}</b></div>
     <div class="stat"><small>Média por mês</small><b>${fmt0(ys.avg)}</b></div>
-    <div class="stat"><small>Receitas</small><b>${fmt0(ys.income)}</b></div><div class="stat"><small>Gastos</small><b>${fmt0(ys.consumo)}</b></div></div>
+    <div class="stat"><small>Plus</small><b>${fmt0(ys.income)}</b></div><div class="stat"><small>Gastos</small><b>${fmt0(ys.consumo)}</b></div></div>
     <div class="sum mute">${ys.months} ${ys.months === 1 ? 'mês' : 'meses'} contabilizados${ys.income ? ` · taxa de poupança ${pct(ys.poupado / ys.income * 100)}` : ''}</div>
   </div>
-  <div class="card"><h3>Metas<button class="btn small" data-act="tab" data-v="plans">Ver todas</button></h3>
-    ${plans.length ? plans.map(p => { const c = planCalc(p); return `<button class="row" data-act="plan" data-id="${p.id}"><div class="l"><div><b>${esc(p.name)}</b></div>${bar(c.saved, p.target, 'pou')}<div class="mute">${fmt0(c.saved)} de ${fmt0(p.target)} · <span class="${c.cls}">${c.status}</span></div></div><div class="r">${c.monthly ? `${fmt0(c.monthly)}<div class="mute">/mês</div>` : ''}</div></button>`; }).join('') : '<div class="mute">Ainda não tens metas.</div>'}
+  <div class="card"><h3>Goals<button class="btn small" data-act="tab" data-v="plans">Ver todos</button></h3>
+    ${plans.length ? plans.map(p => { const c = planCalc(p); return `<button class="row" data-act="plan" data-id="${p.id}"><div class="l"><div><b>${esc(p.name)}</b></div>${bar(c.saved, p.target, 'pou')}<div class="mute">${fmt0(c.saved)} de ${fmt0(p.target)} · <span class="${c.cls}">${c.status}</span></div></div><div class="r">${c.monthly ? `${fmt0(c.monthly)}<div class="mute">/mês</div>` : ''}</div></button>`; }).join('') : '<div class="mute">Ainda não tens goals.</div>'}
   </div>
   <div class="card"><h3>Total<button class="btn small" data-act="tab" data-v="wealth">Detalhe</button></h3><div class="big" style="font-size:28px;font-weight:700">${fmt0(nw)}</div><div class="mute">${S.accounts.length} contas</div></div>`;
 }
@@ -286,7 +315,7 @@ function vHome() {
 function vMov() {
   const s = summary(vm);
   if (!s.items.length) return `${msw()}<div class="empty">Sem movimentos neste mês.<br>Usa o botão + para adicionar.</div>`;
-  let h = msw() + `<div class="card"><div class="grid2" style="margin:0"><div class="stat"><small>Receitas</small><b class="pos">${fmt(s.income)}</b></div><div class="stat"><small>Saídas</small><b>${fmt(s.consumo + s.poupanca)}</b></div></div></div>`;
+  let h = msw() + `<div class="card"><div class="grid2" style="margin:0"><div class="stat"><small>Plus</small><b class="pos">${fmt(s.income)}</b></div><div class="stat"><small>Saídas</small><b>${fmt(s.consumo + s.poupanca)}</b></div></div></div>`;
   let day = '';
   for (const it of s.items) {
     if (it.date !== day) { if (day) h += '</div>'; day = it.date; h += `<div class="day">${dateLabel(day)}</div><div class="card" style="padding:2px 14px">`; }
@@ -296,7 +325,7 @@ function vMov() {
 }
 
 function vPlans() {
-  let h = `<div class="note" style="margin-top:4px">Uma meta é um objetivo com valor e prazo (uma viagem, um fundo de emergência, a entrada de uma casa). A app calcula quanto tens de pôr de parte por mês e se estás em dia.</div>`;
+  let h = `<div class="note" style="margin-top:4px">Um goal é um objetivo com valor e prazo (uma viagem, um fundo de emergência, a entrada de uma casa). A app calcula quanto tens de pôr de parte por mês e se estás em dia.</div>`;
   h += S.plans.map(p => {
     const c = planCalc(p);
     return `<div class="card"><button class="row" style="border:0;padding:0" data-act="plan" data-id="${p.id}"><div class="l">
@@ -306,8 +335,8 @@ function vPlans() {
       <div class="kv"><span>Precisas por mês</span><b>${c.monthly ? fmt0(c.monthly) : '—'}</b></div>
       ${c.spent ? `<div class="kv"><span>Já gasto</span><b>${fmt0(c.spent)}</b></div>` : ''}
       <div class="kv"><span>Estado</span><b class="${c.cls}">${c.status}</b></div></div></button></div>`;
-  }).join('') || '<div class="empty">Ainda não tens metas.</div>';
-  return h + `<button class="btn pri wide" data-act="new-plan">+ Nova meta</button>`;
+  }).join('') || '<div class="empty">Ainda não tens goals.</div>';
+  return h + `<button class="btn pri wide" data-act="new-plan">+ Novo goal</button>`;
 }
 
 function vWealth() {
@@ -342,8 +371,8 @@ function vSettings() {
     <div class="mute">Soma atual: <b class="${tot === 100 ? 'pos' : 'neg'}">${tot}%</b></div>
     <button class="btn pri wide">Guardar regra</button></form>
   </details>
-  <details class="card" ${op('cats')} data-sec="cats"><summary>Categorias e orçamentos</summary>
-    <div class="mute" style="margin-top:8px">Toca numa categoria para mudar o nome, o tipo ou definir um orçamento mensal.</div>
+  <details class="card" ${op('cats')} data-sec="cats"><summary>Categorias e limites</summary>
+    <div class="mute" style="margin-top:8px">Toca numa categoria para mudar o nome, o tipo ou definir um limite mensal.</div>
     ${S.groups.map(g => `<div class="grp"><span>${esc(g.name)}</span><span><button class="btn small" data-act="edit-group" data-id="${g.id}">Editar</button> <button class="btn small" data-act="new-cat" data-id="${g.id}">+</button></span></div>
       ${S.categories.filter(c => c.groupId === g.id).map(c => `<button class="row" data-act="edit-cat" data-id="${c.id}"><div class="l"><div>${esc(c.name)}<span class="kind ${c.kind}">${KINDS[c.kind]}</span></div></div><div class="r mute">${c.budget ? fmt0(c.budget) + '/mês' : ''}</div></button>`).join('')}`).join('')}
     <button class="btn wide" data-act="new-group">+ Novo grupo</button>
@@ -357,7 +386,8 @@ function vSettings() {
     <form data-form="look">${field('Nome no topo do Início', `<input name="appName" value="${esc(S.theme.appName)}">`)}
     <div class="f"><span>Cor principal</span><div class="swatches">${COLORS.map(c => `<label><input type="radio" name="color" value="${c}" ${(S.theme.color || COLORS[0]) === c ? 'checked' : ''}><i style="background:${c}"></i></label>`).join('')}
     <label class="custom"><input type="color" name="custom" value="${S.theme.color || COLORS[0]}"><i>+</i></label></div></div>
-    <button class="btn pri wide">Guardar aparência</button></form>
+    <div class="f"><span>Cores da regra</span><div class="f2" style="grid-template-columns:1fr 1fr 1fr">${['necessidade', 'desejo', 'poupanca'].map(k => `<label class="f" style="margin:0"><span>${KINDS_PL[k]}</span><input type="color" name="k_${k}" value="${S.theme.kinds[k]}" style="height:44px;padding:4px"></label>`).join('')}</div></div>
+    <button class="btn pri wide">Guardar aparência</button> <button type="button" class="btn wide" data-act="reset-look">Repor cores originais</button></form>
   </details>
   <details class="card" ${op('data')} data-sec="data"><summary>Dados e cópia de segurança</summary>
     <div class="note">Os dados ficam guardados apenas neste dispositivo. Para passar do telemóvel para o computador (ou fazer cópia de segurança), exporta aqui e importa no outro lado.</div>
@@ -374,7 +404,7 @@ function openTx(id) {
   const d = t || { type: 'expense', amount: '', categoryId: firstCat('expense'), date: vm === curYM() ? todayStr() : `${vm}-01`, note: '', planId: '' };
   const body = typeSeg(d.type) + field('Valor (€)', moneyIn('amount', d.amount, true)) + field('Categoria', catSelect('categoryId', d.categoryId)) + newCatFields()
     + `<div class="f2">${field('Data', `<input type="date" name="date" value="${d.date}">`)}${field('Nota', `<input name="note" value="${esc(d.note)}" placeholder="opcional">`)}</div>`
-    + (S.plans.length ? field('Associar a uma meta (opcional)', `<select name="planId"><option value="">— nenhum —</option>${S.plans.map(p => `<option value="${p.id}" ${p.id === d.planId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>`) : '');
+    + (S.plans.length ? field('Associar a um goal (opcional)', `<select name="planId"><option value="">— nenhum —</option>${S.plans.map(p => `<option value="${p.id}" ${p.id === d.planId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>`) : '');
   const f = openModal({
     title: t ? 'Editar movimento' : 'Novo movimento', body,
     extra: t ? '<button type="button" class="danger" data-m="del">Apagar</button>' : '',
@@ -454,14 +484,14 @@ function openPlanEdit(id) {
     + `<div class="f2">${field('Começar a juntar em', `<input type="month" name="start" value="${d.start}">`)}${field('Preciso do dinheiro em', `<input type="month" name="end" value="${d.end}">`)}</div>`
     + field('Rentabilidade anual estimada (%)', `<input name="annualReturn" inputmode="decimal" placeholder="0 se for dinheiro parado" value="${d.annualReturn === '' ? '' : String(d.annualReturn).replace('.', ',')}">`)
     + field('Categoria de gastos associada (opcional)', catSelect('categoryId', d.categoryId, { newOpt: false, none: true }))
-    + `<div class="mute">Com uma categoria associada (ex.: Viagens), a app mostra quanto da meta já foi gasto.</div>`;
+    + `<div class="mute">Com uma categoria associada (ex.: Viagens), a app mostra quanto do goal já foi gasto.</div>`;
   openModal({
-    title: p ? 'Editar meta' : 'Nova meta', body,
+    title: p ? 'Editar goal' : 'Novo goal', body,
     extra: p ? '<button type="button" class="danger" data-m="del">Apagar</button>' : '',
-    handlers: { del() { if (confirm('Apagar esta meta e as suas entradas?')) { S.plans = S.plans.filter(x => x !== p); S.transactions.forEach(t => { if (t.planId === p.id) t.planId = ''; }); closeModal(); commit(); } } },
+    handlers: { del() { if (confirm('Apagar este goal e as suas entradas?')) { S.plans = S.plans.filter(x => x !== p); S.transactions.forEach(t => { if (t.planId === p.id) t.planId = ''; }); closeModal(); commit(); } } },
     submit(fd) {
       const target = num(fd.target);
-      if (!fd.name.trim()) { alert('Dá um nome à meta.'); return false; }
+      if (!fd.name.trim()) { alert('Dá um nome ao goal.'); return false; }
       if (target <= 0) { alert('Indica o valor objetivo.'); return false; }
       if (!fd.start || !fd.end || diffM(fd.start, fd.end) < 0) { alert('Verifica as datas: o prazo tem de ser depois do início.'); return false; }
       const o = { name: fd.name.trim(), target: r2(target), initial: r2(num(fd.initial)), start: fd.start, end: fd.end, annualReturn: num(fd.annualReturn), categoryId: fd.categoryId || '' };
@@ -484,14 +514,14 @@ function openPlan(id) {
     <div class="kv"><span>Estado</span><b class="${c.cls}">${c.status}</b></div>
     ${p.annualReturn ? `<div class="mute">Cálculos assumem ${String(p.annualReturn).replace('.', ',')}% de rentabilidade anual. É uma estimativa, não uma garantia.</div>` : ''}
     ${c.left ? `<div class="card"><h3>Simular</h3>${field('Quanto consigo pôr de parte por mês (€)', moneyIn('sim', Math.ceil(c.monthly)))}<div id="simOut">${sim(Math.ceil(c.monthly))}</div></div>` : ''}
-    <div class="card"><h3>Entradas na meta</h3>
+    <div class="card"><h3>Entradas no goal</h3>
       <div class="f2">${field('Valor (€)', moneyIn('c_amount', ''))}${field('Data', `<input type="date" name="c_date" value="${todayStr()}">`)}</div>
       <button type="button" class="btn pri wide" data-m="add">+ Registar entrada</button>
       ${p.initial ? `<div class="kv" style="margin-top:8px"><span>Valor inicial</span><b>${fmt(p.initial)}</b></div>` : ''}
       ${[...p.contributions].sort((a, b) => b.date.localeCompare(a.date)).map(x => `<div class="kv"><span>${dateLabel(x.date)} ${x.date.slice(0, 4)}</span><span><b style="color:var(--ink)">${fmt(x.amount)}</b> <button type="button" class="btn small danger" data-m="rm" data-id="${x.id}">✕</button></span></div>`).join('')}
     </div>`;
   const f = openModal({
-    title: p.name, body, extra: '<button type="button" data-m="edit">Editar meta</button>',
+    title: p.name, body, extra: '<button type="button" data-m="edit">Editar goal</button>',
     handlers: {
       edit() { openPlanEdit(p.id); },
       add(b, f) { const a = num(f.elements.c_amount.value); if (a === 0) { alert('Indica um valor (negativo para retirar).'); return; } p.contributions.push({ id: uid(), date: f.elements.c_date.value || todayStr(), amount: r2(a) }); save(); render(); openPlan(p.id); },
@@ -554,7 +584,7 @@ function openCat(id, groupId) {
   const d = c || { name: '', groupId, kind: 'desejo', budget: null };
   const body = field('Nome', `<input name="name" value="${esc(d.name)}">`)
     + `<div class="f2">${field('Grupo', groupSelect('groupId', d.groupId))}${field('Tipo', kindSelect('kind', d.kind))}</div>`
-    + field('Orçamento mensal (€, opcional)', moneyIn('budget', d.budget || ''))
+    + field('Limite mensal (€, opcional)', moneyIn('budget', d.budget || ''))
     + `<div class="mute">O tipo decide em que parte da regra de percentagens a categoria conta.</div>`;
   openModal({
     title: c ? 'Editar categoria' : 'Nova categoria', body,
@@ -622,10 +652,11 @@ function importData(file) {
 const COLORS = ['#0f766e', '#ec4899', '#2563eb', '#7c3aed', '#dc2626', '#ea580c', '#ca8a04', '#16a34a', '#334155'];
 function applyTheme() {
   const c = S.theme.color, st = document.documentElement.style;
-  if (c) { st.setProperty('--pri', c); st.setProperty('--pri-soft', c + '26'); st.setProperty('--k-pou', c); } else ['--pri', '--pri-soft', '--k-pou'].forEach(k => st.removeProperty(k));
+  if (c) { st.setProperty('--pri', c); st.setProperty('--pri-soft', c + '26'); } else ['--pri', '--pri-soft'].forEach(k => st.removeProperty(k));
+  const K = S.theme.kinds; st.setProperty('--k-nec', K.necessidade); st.setProperty('--k-des', K.desejo); st.setProperty('--k-pou', K.poupanca);
   document.querySelector('meta[name=theme-color]').content = c || '#0f766e';
 }
-const TITLES = { home: 'Piggle', mov: 'Movimentos', plans: 'Metas', wealth: 'Total', settings: 'Definições' };
+const TITLES = { home: 'Piggle', mov: 'Movimentos', plans: 'Goals', wealth: 'Total', settings: 'Definições' };
 function render() {
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === view));
   applyTheme();
@@ -653,6 +684,7 @@ document.addEventListener('click', e => {
     case 'new-group': openGroup(); break;
     case 'edit-rec': openSection = 'fixed'; openRec(id); break;
     case 'new-rec': openSection = 'fixed'; openRec(); break;
+    case 'reset-look': S.theme = { appName: S.theme.appName, color: '', kinds: { ...KIND_COLORS } }; openSection = 'look'; commit(); break;
     case 'export': exportData(); break;
     case 'import': $('#importFile').click(); break;
     case 'example': if (confirm('Substituir os dados atuais por dados de exemplo?')) { S = exampleState(); vm = curYM(); openSection = ''; commit(); view = 'home'; render(); } break;
@@ -667,7 +699,7 @@ document.addEventListener('submit', e => {
   if (f.dataset.form === 'look') {
     e.preventDefault();
     const picked = f.elements.color.value || f.elements.custom.value;
-    S.theme = { appName: f.elements.appName.value.trim() || 'Piggle', color: picked === COLORS[0] ? '' : picked };
+    S.theme = { appName: f.elements.appName.value.trim() || 'Piggle', color: picked === COLORS[0] ? '' : picked, kinds: { necessidade: f.elements.k_necessidade.value, desejo: f.elements.k_desejo.value, poupanca: f.elements.k_poupanca.value } };
     openSection = 'look'; commit(); return;
   }
   if (f.dataset.form !== 'rules') return; e.preventDefault();
