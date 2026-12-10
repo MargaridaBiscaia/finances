@@ -857,7 +857,7 @@ function vSummaries(ms, yearMode = false) {
   // 2. Gastos por grupo
   const byGroup = {}; for (const i of exp) { const g = cat(i.categoryId)?.groupId || '?'; (byGroup[g] = byGroup[g] || []).push(i); }
   const groups = Object.entries(byGroup).map(([g, l]) => [g, l, sumOf(l)]).sort((a, b) => b[2] - a[2]), gmax = Math.max(1, ...groups.map(g => g[2]));
-  h += `<div class="card"><h3>Gastos por grupo</h3><div class="mute">A percentagem é o peso de cada grupo no total gasto. Toca num grupo para ver as categorias.</div>${groups.map(([g, l, v]) => `<details class="gsum"><summary><span>${esc(S.groups.find(x => x.id === g)?.name || 'Sem grupo')} <span class="mute" style="font-weight:500">${pct(v / (totExp || 1) * 100)}</span></span><b>${fmt0(v)}${n > 1 ? `<span class="mute" style="font-weight:500"> · ${fmt0(v / n)}/mês</span>` : ''}</b></summary>${byCatL(l).map(([c, x]) => rowKV(`&nbsp;&nbsp;${esc(catName(c))}`, x, n)).join('')}</details>`).join('') || '<div class="mute">Sem gastos.</div>'}
+  h += `<div class="card"><h3>Gastos por grupo</h3><div class="mute">A barra e a percentagem mostram o peso de cada grupo no total gasto. Toca num grupo para ver as categorias.</div>${groups.map(([g, l, v]) => `<details class="gsum"><summary><span>${esc(S.groups.find(x => x.id === g)?.name || 'Sem grupo')} <span class="mute" style="font-weight:500">${pct(v / (totExp || 1) * 100)}</span></span><b>${fmt0(v)}${n > 1 ? `<span class="mute" style="font-weight:500"> · ${fmt0(v / n)}/mês</span>` : ''}</b>${bar(v, totExp || 1, 'des')}</summary>${byCatL(l).map(([c, x]) => rowKV(`&nbsp;&nbsp;${esc(catName(c))}`, x, n)).join('')}</details>`).join('') || '<div class="mute">Sem gastos.</div>'}
     <div class="kv" style="border-top:1px solid var(--line);margin-top:6px;padding-top:8px"><span>Total gasto</span><b>${fmt0(totExp)}</b></div></div>`;
   // 3. Fixos e ocasionais
   const fx = sumOf(exp.filter(i => i.src === 'r')), oc = sumOf(exp.filter(i => i.src !== 'r'));
@@ -1022,7 +1022,7 @@ function vSettings() {
     <button class="btn" data-act="example">Carregar exemplo</button><button class="btn danger" data-act="reset">Apagar tudo</button></div>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
   </details>
-  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 41</div>`;
+  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 42</div>`;
 }
 
 /* ---------- Formulários ---------- */
