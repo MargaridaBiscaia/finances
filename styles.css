@@ -205,3 +205,7 @@ details.card[open] summary::after{transform:rotate(-90deg)}
 button:disabled{opacity:.3;cursor:default!important;background:none!important}
 .mgrid button:disabled{background:transparent!important;border-style:dashed}
 html{touch-action:manipulation;-webkit-text-size-adjust:100%}
+.sh-h{position:sticky;top:-14px;z-index:3;background:var(--bg);padding:10px 0 6px;margin-top:-10px}
+.sh-b{display:flex;gap:8px}
+.x.del{color:var(--neg);display:flex;align-items:center;justify-content:center}
+.x.del svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}

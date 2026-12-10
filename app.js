@@ -461,12 +461,12 @@ const moneyIn = (name, v, big = false) => `<input name="${name}" inputmode="deci
 /* ---------- Modal ---------- */
 function openModal({ title, body, submit, handlers = {}, extra = '', submitLabel = 'Guardar' }) {
   const m = $('#modal');
-  m.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><div class="sh-h"><h2>${esc(title)}</h2><button type="button" class="x" data-close aria-label="Fechar">✕</button></div>
+  m.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><div class="sh-h"><h2>${esc(title)}</h2><span class="sh-b">${handlers.del ? '<button type="button" class="x del" data-m="del" aria-label="Apagar" title="Apagar"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>' : ''}<button type="button" class="x" data-close aria-label="Fechar">✕</button></span></div>
     <form id="mf" novalidate>${body}<div class="actions">${extra}${submit ? `<button class="pri" type="submit">${submitLabel}</button>` : ''}</div></form></div>`;
   m.hidden = false; document.body.classList.add('noscroll');
   const f = $('#mf');
   f.addEventListener('submit', e => { e.preventDefault(); if (!submit) return; const fd = Object.fromEntries(new FormData(f)); if (submit(fd, f) !== false) closeModal(); });
-  f.addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (b && handlers[b.dataset.m]) { e.preventDefault(); handlers[b.dataset.m](b, f); } });
+  m.querySelector('.sheet').addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (b && handlers[b.dataset.m]) { e.preventDefault(); handlers[b.dataset.m](b, f); } });
   return f;
 }
 function closeModal() { const m = $('#modal'); m.hidden = true; m.innerHTML = ''; document.body.classList.remove('noscroll'); }
@@ -1026,7 +1026,7 @@ function vSettings() {
     <button class="btn" data-act="example">Carregar exemplo</button><button class="btn danger" data-act="reset">Apagar tudo</button></div>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
   </details>
-  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 43</div>`;
+  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 44</div>`;
 }
 
 /* ---------- Formulários ---------- */
