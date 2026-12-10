@@ -1,5 +1,5 @@
 // Service worker: network first (instant updates), cache as offline fallback.
-const CACHE = 'piggle-v17';
+const CACHE = 'piggle-v18';
 const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest',
   'icons/piggle2-180.png', 'icons/piggle2-192.png', 'icons/piggle2-512.png'];
 
@@ -17,7 +17,7 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
   e.respondWith(
-    fetch(req).then(res => {
+    fetch(req, { cache: 'no-cache' }).then(res => {
       const copy = res.clone();
       caches.open(CACHE).then(c => c.put(req, copy));
       return res;

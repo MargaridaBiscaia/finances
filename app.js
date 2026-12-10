@@ -624,7 +624,7 @@ function vSettings() {
     <button class="btn" data-act="example">Carregar exemplo</button><button class="btn danger" data-act="reset">Apagar tudo</button></div>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
   </details>
-  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 2</div>`;
+  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 18 (junta ficheiros)</div>`;
 }
 
 /* ---------- Formulários ---------- */
@@ -854,7 +854,7 @@ function importData(file) {
       if (!d || !Array.isArray(d.categories)) throw new Error('formato');
       if (!confirm('Substituir todos os dados atuais pelos do ficheiro?')) return;
       S = normalize(d); vm = curYM(); commit(); alert('Dados importados.');
-    } catch (e) { alert('Este ficheiro não parece ser uma exportação da app.'); }
+    } catch (e) { alert('Não consegui ler este ficheiro. Confirma que é um ficheiro .json exportado do Piggle ou enviado pelo Claude.'); }
   };
   rd.readAsText(file);
 }
