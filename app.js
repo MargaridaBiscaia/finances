@@ -490,7 +490,7 @@ function vHome() {
     <div class="mute">${pct(s.taxa)} do que ganhaste${s.poupanca ? ` · ${fmt0(s.poupanca)} já transferidos/investidos` : ''}</div>
     <div class="grid2"><div class="stat"><small>Ganho</small><b>${fmt(s.income)}</b></div><div class="stat"><small>Gastos</small><b>${fmt(s.consumo)}</b></div></div>
   </div>
-  ${pend.length ? `<div class="card"><h3>Por confirmar (${pend.length})</h3><div class="mute">Valores estimados. Toca para pores o valor real.</div>${pend.map(it => `<button class="row" data-act="item" data-id="${it.id}"><div class="l"><div>${esc(it.note)}</div><div class="mute">estimado</div></div><div class="r">${amt(it)}</div></button>`).join('')}</div>` : ''}
+  ${pend.length ? `<div class="card"><h3 style="font-weight:700;color:var(--warn)">Por confirmar (${pend.length})</h3><div class="mute">Valores estimados. Toca para pores o valor real.</div>${pend.map(it => `<button class="row" data-act="item" data-id="${it.id}"><div class="l"><div>${esc(it.note)}</div><div class="mute">estimado</div></div><div class="r">${amt(it)}</div></button>`).join('')}</div>` : ''}
   <div class="card"><h3>Regra ${R.necessidade}/${R.desejo}/${R.poupanca}<button class="btn small" data-act="tab" data-v="settings" data-open="rules">Ajustar</button></h3>
     ${s.income ? ruleRow('necessidade', 'nec') + ruleRow('desejo', 'des') + ruleRow('poupanca', 'pou') : '<div class="mute">Ainda não há ganhos neste mês. Adiciona o teu salário em Definições › Despesas fixas.</div>'}
   </div>
@@ -857,7 +857,7 @@ function vSummaries(ms, yearMode = false) {
   // 2. Gastos por grupo
   const byGroup = {}; for (const i of exp) { const g = cat(i.categoryId)?.groupId || '?'; (byGroup[g] = byGroup[g] || []).push(i); }
   const groups = Object.entries(byGroup).map(([g, l]) => [g, l, sumOf(l)]).sort((a, b) => b[2] - a[2]), gmax = Math.max(1, ...groups.map(g => g[2]));
-  h += `<div class="card"><h3>Gastos por grupo</h3><div class="mute">A barra e a percentagem mostram o peso de cada grupo no total gasto. Toca num grupo para ver as categorias.</div>${groups.map(([g, l, v]) => `<details class="gsum"><summary><span>${esc(S.groups.find(x => x.id === g)?.name || 'Sem grupo')} <span class="mute" style="font-weight:500">${pct(v / (totExp || 1) * 100)}</span></span><b>${fmt0(v)}${n > 1 ? `<span class="mute" style="font-weight:500"> · ${fmt0(v / n)}/mês</span>` : ''}</b>${bar(v, totExp || 1, 'des')}</summary>${byCatL(l).map(([c, x]) => rowKV(`&nbsp;&nbsp;${esc(catName(c))}`, x, n)).join('')}</details>`).join('') || '<div class="mute">Sem gastos.</div>'}
+  h += `<div class="card"><h3>Gastos por grupo</h3><div class="mute">A percentagem é o peso de cada grupo no total gasto. Toca num grupo para ver as categorias.</div>${groups.map(([g, l, v]) => `<details class="gsum"><summary><span>${esc(S.groups.find(x => x.id === g)?.name || 'Sem grupo')} <span class="mute" style="font-weight:500">${pct(v / (totExp || 1) * 100)}</span></span><b>${fmt0(v)}${n > 1 ? `<span class="mute" style="font-weight:500"> · ${fmt0(v / n)}/mês</span>` : ''}</b></summary>${byCatL(l).map(([c, x]) => rowKV(`&nbsp;&nbsp;${esc(catName(c))}`, x, n)).join('')}</details>`).join('') || '<div class="mute">Sem gastos.</div>'}
     <div class="kv" style="border-top:1px solid var(--line);margin-top:6px;padding-top:8px"><span>Total gasto</span><b>${fmt0(totExp)}</b></div></div>`;
   // 3. Fixos e ocasionais
   const fx = sumOf(exp.filter(i => i.src === 'r')), oc = sumOf(exp.filter(i => i.src !== 'r'));
@@ -1022,7 +1022,7 @@ function vSettings() {
     <button class="btn" data-act="example">Carregar exemplo</button><button class="btn danger" data-act="reset">Apagar tudo</button></div>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
   </details>
-  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 40</div>`;
+  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 41</div>`;
 }
 
 /* ---------- Formulários ---------- */
