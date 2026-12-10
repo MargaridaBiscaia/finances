@@ -1,7 +1,7 @@
 {
-  "name": "Finances",
-  "short_name": "Finances",
-  "lang": "en",
+  "name": "Piggle",
+  "short_name": "Piggle",
+  "lang": "pt-PT",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
