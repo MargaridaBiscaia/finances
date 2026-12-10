@@ -817,11 +817,40 @@ async function exportData() {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
+// Ficheiro "para juntar": acrescenta movimentos, fixos e viagens sem apagar nada.
+// As categorias são procuradas pelo id, depois pelo nome; se não existirem, são criadas.
+function mergeData(d) {
+  const n = { tx: 0, rec: 0, trips: 0, cats: 0 };
+  const catFor = ref => {
+    let c = S.categories.find(x => x.id === ref.id) || S.categories.find(x => x.name.toLowerCase() === (ref.name || '').toLowerCase());
+    if (!c) {
+      let g = S.groups.find(x => x.name.toLowerCase() === (ref.group || '').toLowerCase());
+      if (!g) { g = { id: uid(), name: ref.group || 'Outros' }; S.groups.push(g); }
+      c = { id: ref.id || uid(), groupId: g.id, name: ref.name, kind: ref.kind || 'desejo', budget: null }; S.categories.push(c); n.cats++;
+    }
+    return c.id;
+  };
+  const tripFor = name => {
+    if (!name) return '';
+    let t = S.trips.find(x => x.name.toLowerCase() === name.toLowerCase());
+    if (!t) { t = { id: uid(), name }; S.trips.push(t); n.trips++; }
+    return t.id;
+  };
+  const txs = (d.transactions || []).filter(t => !S.transactions.some(x => x.id === t.id));
+  const recs = (d.recurring || []).filter(r => !S.recurring.some(x => x.id === r.id));
+  if (!txs.length && !recs.length) { alert('Estes dados já estavam na app. Nada a acrescentar.'); return; }
+  if (!confirm(`Juntar ${txs.length} movimentos e ${recs.length} fixos aos teus dados? Nada é apagado.`)) return;
+  for (const t of txs) { const { cat: ref, trip, ...rest } = t; S.transactions.push({ planId: '', note: '', ...rest, categoryId: catFor(ref), tripId: tripFor(trip) }); n.tx++; }
+  for (const r of recs) { const { cat: ref, ...rest } = r; S.recurring.push({ skips: [], actuals: {}, offMonths: [], freq: 1, split: 1, ...rest, categoryId: catFor(ref) }); n.rec++; }
+  commit();
+  alert(`Juntado: ${n.tx} movimentos, ${n.rec} fixos${n.trips ? `, ${n.trips} viagens novas` : ''}${n.cats ? `, ${n.cats} categorias novas` : ''}.`);
+}
 function importData(file) {
   const rd = new FileReader();
   rd.onload = () => {
     try {
       const d = JSON.parse(rd.result);
+      if (d && d.piggleMerge) return mergeData(d);
       if (!d || !Array.isArray(d.categories)) throw new Error('formato');
       if (!confirm('Substituir todos os dados atuais pelos do ficheiro?')) return;
       S = normalize(d); vm = curYM(); commit(); alert('Dados importados.');
