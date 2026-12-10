@@ -1026,7 +1026,7 @@ function vSettings() {
     <button class="btn" data-act="example">Carregar exemplo</button><button class="btn danger" data-act="reset">Apagar tudo</button></div>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
   </details>
-  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 44</div>`;
+  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 45</div>`;
 }
 
 /* ---------- Formulários ---------- */
@@ -1110,7 +1110,7 @@ function openConfirm(r, m) {
     ${real != null ? `<div class="mute">Confirmado. A estimativa para este mês era ${fmt(est)}.</div>` : ''}`;
   const f = openModal({
     title: r.name, body, submitLabel: 'Confirmar',
-    extra: `<button type="button" data-m="edit">Editar fixo</button><button type="button" data-m="skip">Não houve</button>${real != null ? '<button type="button" data-m="undo">Voltar a estimar</button>' : ''}`,
+    extra: `<button type="button" data-m="edit">Editar fixo</button><button type="button" data-m="skip">Não houve</button>${real != null ? '<button type="button" data-m="undo">Usar estimativa</button>' : ''}`,
     handlers: {
       edit() { openRec(r.id, m); },
       skip() { r.skips.push(m); delete r.actuals[m]; closeModal(); commit(); },
