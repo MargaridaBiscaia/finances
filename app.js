@@ -46,7 +46,7 @@ const DEFAULT_CATS = [
 ];
 
 function baseState() {
-  const s = { version: 1, migrated: 2, trips: [], aliases: {}, defaultAccount: '', forecast: { occ: null }, theme: { color: '', appName: 'Piggle', kinds: {}, status: {}, palette: 'mar', custom: [] }, rules: { necessidade: 50, desejo: 30, poupanca: 20 }, groups: [], categories: [], recurring: [], transactions: [], plans: [], accounts: [] };
+  const s = { version: 1, migrated: 2, trips: [], aliases: {}, customGroups: [], defaultAccount: '', forecast: { occ: null }, theme: { color: '', appName: 'Piggle', kinds: {}, status: {}, palette: 'mar', custom: [] }, rules: { necessidade: 50, desejo: 30, poupanca: 20 }, groups: [], categories: [], recurring: [], transactions: [], plans: [], accounts: [] };
   for (const [g, cats] of DEFAULT_CATS) {
     const gid = uid(); s.groups.push({ id: gid, name: g });
     for (const [n, k] of cats) s.categories.push({ id: uid(), groupId: gid, name: n, kind: k, budget: null });
@@ -149,7 +149,7 @@ function normalize(s) {
   s.accounts.forEach(a => { a.contributions = a.contributions || []; a.snapshots = a.snapshots || []; });
   migrateNames(s); migrate2(s);
   s.forecast = Object.assign({ occ: null }, s.forecast || {});
-  s.trips = s.trips || []; s.aliases = s.aliases || {};
+  s.trips = s.trips || []; s.aliases = s.aliases || {}; s.customGroups = s.customGroups || [];
   s.version = 1; return s;
 }
 let S = load();
@@ -718,9 +718,115 @@ function openPlan(id) {
 
 let wealthMode = 'mensal', fy = +curYM().slice(0, 4);
 function vWealth() {
-  const seg = `<div class="seg">${[['mensal', 'Mensal'], ['anual', 'Anual']].map(([v, l]) => `<label><input type="radio" name="wmode" value="${v}" ${wealthMode === v ? 'checked' : ''} data-act="wmode"><span>${l}</span></label>`).join('')}</div>`;
-  return seg + (wealthMode === 'anual' ? vAnnual() : vMonthly());
+  const seg = `<div class="seg">${[['mensal', 'Mensal'], ['anual', 'Anual'], ['resumos', 'Resumos']].map(([v, l]) => `<label><input type="radio" name="wmode" value="${v}" ${wealthMode === v ? 'checked' : ''} data-act="wmode"><span>${l}</span></label>`).join('')}</div>`;
+  return seg + (wealthMode === 'anual' ? vAnnual() : wealthMode === 'resumos' ? vSummaries() : vMonthly());
 }
+/* ---------- Resumos (Totais › Resumos) ---------- */
+let rPeriod = 'mes', evoKey = '';
+const PERIODS = [['mes', 'Mês'], ['tri', 'Trimestre'], ['ano', 'Ano'], ['sempre', 'Sempre']];
+function periodMonths() {
+  const [y, m] = ymParts(vm), cur = curYM(); let ms = [];
+  if (rPeriod === 'mes') ms = [vm];
+  else if (rPeriod === 'tri') { const q0 = Math.floor((m - 1) / 3) * 3 + 1; ms = [0, 1, 2].map(i => `${y}-${pad(q0 + i)}`); }
+  else if (rPeriod === 'ano') ms = Array.from({ length: 12 }, (_, i) => `${y}-${pad(i + 1)}`);
+  else for (let k = firstYM(); diffM(k, cur) >= 0; k = addM(k, 1)) ms.push(k);
+  const f0 = firstYM();
+  return ms.filter(k => diffM(k, cur) >= 0 && diffM(f0, k) >= 0);
+}
+function periodLabel() {
+  const [y, m] = ymParts(vm);
+  return { mes: ymLabel(vm), tri: `${Math.floor((m - 1) / 3) + 1}º trimestre de ${y}`, ano: String(y), sempre: `Desde ${ymLabel(firstYM())}` }[rPeriod];
+}
+// Um membro de agrupamento: cat:<id>, grp:<id>, rec:<id> ou trip:<id>.
+const memberHit = (it, k) => { const [t, id] = k.split(':'); return t === 'cat' ? it.categoryId === id : t === 'grp' ? cat(it.categoryId)?.groupId === id : t === 'rec' ? it.rid === id : t === 'trip' ? it.tripId === id : false; };
+const memberName = k => { const [t, id] = k.split(':'); return t === 'cat' ? catName(id) : t === 'grp' ? `Grupo ${S.groups.find(g => g.id === id)?.name || '?'}` : t === 'rec' ? `Fixo ${S.recurring.find(r => r.id === id)?.name || '?'}` : `Viagem ${S.trips.find(x => x.id === id)?.name || '?'}`; };
+const sumOf = list => list.reduce((a, it) => a + it.amount, 0);
+const rowKV = (label, v, n, extra = '') => `<div class="kv"><span>${label}${extra}</span><b>${fmt0(v)}${n > 1 ? `<span class="mute" style="font-weight:500"> · ${fmt0(v / n)}/mês</span>` : ''}</b></div>`;
+function vSummaries() {
+  const ms = periodMonths(), n = ms.length;
+  let h = `<div class="seg">${PERIODS.map(([v, l]) => `<label><input type="radio" name="rper" value="${v}" ${rPeriod === v ? 'checked' : ''} data-act="rper"><span>${l}</span></label>`).join('')}</div>`;
+  h += rPeriod === 'sempre' ? `<div class="msw"><span style="margin:auto">${periodLabel()}</span></div>` : `<div class="msw"><button data-act="rprev" aria-label="Anterior">‹</button><span>${periodLabel()}</span><button data-act="rnext" aria-label="Seguinte">›</button></div>`;
+  if (!n) return h + '<div class="empty">Não há dados neste período. Para o futuro, usa o separador Anual.</div>';
+  const items = ms.flatMap(m => monthItems(m)), inc = items.filter(i => i.type === 'income'), exp = items.filter(i => i.type === 'expense' && cat(i.categoryId)?.kind !== 'poupanca');
+  const totInc = sumOf(inc), totExp = sumOf(exp);
+  h += n > 1 ? `<div class="mute" style="margin:0 4px">${n} meses · os valores por mês são médias</div>` : '';
+  // 1. Ganhos
+  const salCat = S.categories.filter(c => c.kind === 'receita' && norm(c.name).startsWith('salario')).map(c => c.id);
+  const sal = inc.filter(i => salCat.includes(i.categoryId)), other = inc.filter(i => !salCat.includes(i.categoryId));
+  const byNote = list => { const o = {}; for (const i of list) o[i.note || catName(i.categoryId)] = (o[i.note || catName(i.categoryId)] || 0) + i.amount; return Object.entries(o).sort((a, b) => b[1] - a[1]); };
+  const byCatL = list => { const o = {}; for (const i of list) o[i.categoryId] = (o[i.categoryId] || 0) + i.amount; return Object.entries(o).sort((a, b) => b[1] - a[1]); };
+  h += `<div class="card"><h3>Ganhos</h3>${rowKV('<b style="color:var(--ink)">Salário total</b>', sumOf(sal), n)}${byNote(sal).map(([k, v]) => rowKV(`&nbsp;&nbsp;${esc(k)}`, v, n)).join('')}
+    ${other.length ? rowKV('<b style="color:var(--ink)">Outros ganhos</b>', sumOf(other), n) + byNote(other).map(([k, v]) => rowKV(`&nbsp;&nbsp;${esc(k)}`, v, n)).join('') : ''}
+    <div class="kv" style="border-top:1px solid var(--line);margin-top:6px;padding-top:8px"><span>Total</span><b>${fmt0(totInc)}</b></div></div>`;
+  // 2. Gastos por grupo
+  const byGroup = {}; for (const i of exp) { const g = cat(i.categoryId)?.groupId || '?'; (byGroup[g] = byGroup[g] || []).push(i); }
+  const groups = Object.entries(byGroup).map(([g, l]) => [g, l, sumOf(l)]).sort((a, b) => b[2] - a[2]), gmax = Math.max(1, ...groups.map(g => g[2]));
+  h += `<div class="card"><h3>Gastos por grupo</h3>${groups.map(([g, l, v]) => `<details class="gsum"><summary><span>${esc(S.groups.find(x => x.id === g)?.name || 'Sem grupo')}</span><b>${fmt0(v)}${n > 1 ? `<span class="mute" style="font-weight:500"> · ${fmt0(v / n)}/mês</span>` : ''}</b></summary>${bar(v, gmax, 'des')}${byCatL(l).map(([c, x]) => rowKV(`&nbsp;&nbsp;${esc(catName(c))}`, x, n)).join('')}</details>`).join('') || '<div class="mute">Sem gastos.</div>'}
+    <div class="kv" style="border-top:1px solid var(--line);margin-top:6px;padding-top:8px"><span>Total gasto</span><b>${fmt0(totExp)}</b></div></div>`;
+  // 3. Fixos e ocasionais
+  const fx = sumOf(exp.filter(i => i.src === 'r')), oc = sumOf(exp.filter(i => i.src !== 'r'));
+  h += `<div class="card"><h3>Fixos e ocasionais</h3>${rowKV('Fixos (já comprometidos)', fx, n, totInc ? ` <span class="mute">${pct(fx / totInc * 100)} do ganho</span>` : '')}${bar(fx, totExp || 1, 'nec')}
+    ${rowKV('Ocasionais', oc, n, totInc ? ` <span class="mute">${pct(oc / totInc * 100)} do ganho</span>` : '')}${bar(oc, totExp || 1, 'des')}
+    <div class="mute">Depois dos fixos, sobram ${fmt0((totInc - fx) / n)} por mês para tudo o resto.</div></div>`;
+  // 4. Por conta
+  if (S.accounts.length) {
+    const def = defAcc();
+    h += `<div class="card"><h3>Por conta</h3>${S.accounts.map(a => {
+      const its = items.filter(i => (i.accountId || def) === a.id || i.toAccountId === a.id);
+      const ins = sumOf(its.filter(i => i.type === 'income' || i.toAccountId === a.id)), outs = sumOf(its.filter(i => i.type === 'expense' && (i.accountId || def) === a.id));
+      return its.length ? `<div class="kv"><span>${esc(a.name)}</span><b><span class="pos">+${fmt0(ins)}</span> <span class="neg">−${fmt0(outs)}</span></b></div>` : '';
+    }).join('') || '<div class="mute">Sem movimentos.</div>'}</div>`;
+  }
+  // 5. Partilhado
+  const sh = exp.filter(i => (i.split || 1) > 1);
+  if (sh.length) {
+    const full = sh.reduce((a, i) => a + (i.total ?? i.amount * i.split), 0);
+    h += `<div class="card"><h3>Partilhado</h3><div class="kv"><span>${sh.length} gastos divididos</span><b>${fmt0(full)} no total</b></div><div class="kv"><span>A tua parte</span><b>${fmt0(sumOf(sh))}</b></div>
+      <div class="mute">${pct(sumOf(sh) / (totExp || 1) * 100)} dos teus gastos são partilhados.</div>${byCatL(sh).slice(0, 6).map(([c, x]) => rowKV(`&nbsp;&nbsp;${esc(catName(c))}`, x, 1)).join('')}</div>`;
+  }
+  // 7. Os teus agrupamentos
+  h += `<div class="sec-h" style="margin-top:18px">Os teus agrupamentos</div>`;
+  h += S.customGroups.map(g => {
+    const its = items.filter(i => g.members.some(k => memberHit(i, k))), gi = sumOf(its.filter(i => i.type === 'income')), ge = sumOf(its.filter(i => i.type === 'expense'));
+    return `<div class="card"><h3>${esc(g.name)}<button class="btn small" data-act="edit-cgroup" data-id="${g.id}">Editar</button></h3>
+      ${gi ? rowKV('Ganho', gi, n) : ''}${ge ? rowKV('Gasto', ge, n) : ''}${!gi && !ge ? '<div class="mute">Nada neste período.</div>' : ''}
+      ${g.members.map(k => { const v = sumOf(its.filter(i => memberHit(i, k))); return v ? rowKV(`&nbsp;&nbsp;${esc(memberName(k))}`, v, n) : ''; }).join('')}</div>`;
+  }).join('') || '<div class="mute" style="margin:0 4px">Junta categorias, grupos, fixos ou viagens num só total. Ex.: "Salário total", "Carro" (Gasolina + Portagens).</div>';
+  h += `<button class="btn wide" data-act="new-cgroup">+ Criar agrupamento</button>`;
+  // 6. Evolução
+  const opts = [['', '— escolhe —'], ...S.customGroups.map(g => ['cg:' + g.id, `★ ${g.name}`]), ...S.groups.map(g => ['grp:' + g.id, `Grupo: ${g.name}`]), ...S.categories.map(c => ['cat:' + c.id, c.name])];
+  h += `<div class="card"><h3>Evolução mês a mês</h3><select class="evo" data-act="evo" style="width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:16px">${opts.map(([v, l]) => `<option value="${v}" ${v === evoKey ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+  if (evoKey) {
+    const end = diffM(ms.at(-1), curYM()) >= 0 ? ms.at(-1) : curYM(), rows = [];
+    const keys = evoKey.startsWith('cg:') ? (S.customGroups.find(g => 'cg:' + g.id === evoKey)?.members || []) : [evoKey];
+    for (let i = 11; i >= 0; i--) { const m = addM(end, -i); if (diffM(firstYM(), m) < 0) continue; rows.push([m, sumOf(monthItems(m).filter(it => keys.some(k => memberHit(it, k)) && (it.type === 'income' || cat(it.categoryId)?.kind !== 'poupanca' || keys.length)))]); }
+    const used = rows.filter(r => r[1] > 0), avg = used.length ? sumOf(used.map(r => ({ amount: r[1] }))) / used.length : 0, mx = Math.max(1, ...rows.map(r => r[1]));
+    h += `<div class="mute" style="margin:8px 0">Média nos meses com valores: <b>${fmt0(avg)}</b></div>${rows.map(([m, v]) => `<div class="rule" style="margin:6px 0"><div class="hd"><span style="text-transform:capitalize">${ymShort(m)}</span><b>${fmt0(v)}</b></div>${bar(v, mx, 'pou')}</div>`).join('')}`;
+  }
+  return h + '</div>';
+}
+function openCGroup(id) {
+  const g = id ? S.customGroups.find(x => x.id === id) : null, sel = new Set(g?.members || []);
+  const box = (k, label) => `<label class="bk" style="margin:4px 0"><input type="checkbox" name="mem" value="${k}" ${sel.has(k) ? 'checked' : ''}><span>${esc(label)}</span></label>`;
+  const body = field('Nome', `<input name="name" value="${esc(g?.name || '')}" placeholder="ex.: Salário total, Carro, Casa">`)
+    + `<div class="mute">Escolhe o que entra neste agrupamento.</div>`
+    + S.groups.map(gr => `<div class="grp">${esc(gr.name)}</div>${box('grp:' + gr.id, `Grupo inteiro: ${gr.name}`)}${S.categories.filter(c => c.groupId === gr.id).map(c => box('cat:' + c.id, c.name)).join('')}`).join('')
+    + (S.recurring.length ? `<div class="grp">Fixos</div>${S.recurring.map(r => box('rec:' + r.id, r.name)).join('')}` : '')
+    + (S.trips.length ? `<div class="grp">Viagens</div>${S.trips.map(t => box('trip:' + t.id, t.name)).join('')}` : '');
+  openModal({
+    title: g ? 'Editar agrupamento' : 'Novo agrupamento', body,
+    extra: g ? '<button type="button" class="danger" data-m="del">Apagar</button>' : '',
+    handlers: { del() { if (confirm('Apagar este agrupamento? Os movimentos não são afetados.')) { S.customGroups = S.customGroups.filter(x => x !== g); if (evoKey === 'cg:' + g.id) evoKey = ''; closeModal(); commit(); } } },
+    submit(fd, f) {
+      const members = [...f.querySelectorAll('input[name=mem]:checked')].map(x => x.value);
+      if (!fd.name.trim()) { alert('Dá um nome ao agrupamento.'); return false; }
+      if (!members.length) { alert('Escolhe pelo menos uma coisa.'); return false; }
+      if (g) Object.assign(g, { name: fd.name.trim(), members }); else S.customGroups.push({ id: uid(), name: fd.name.trim(), members });
+      commit();
+    }
+  });
+}
+
 function vAnnual() {
   const yf = yearForecast(fy), oa = occAverage(), cur = curYM();
   const noPlan = yf.poupado + yf.planned;
@@ -802,7 +908,7 @@ function vSettings() {
     <button class="btn" data-act="example">Carregar exemplo</button><button class="btn danger" data-act="reset">Apagar tudo</button></div>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
   </details>
-  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 27</div>`;
+  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 28</div>`;
 }
 
 /* ---------- Formulários ---------- */
@@ -1164,6 +1270,11 @@ document.addEventListener('click', e => {
     case 'mnext': vm = addM(vm, 1); render(); break;
     case 'wmode': wealthMode = b.value; render(); break;
     case 'mmode': movMode = b.value; render(); break;
+    case 'rper': rPeriod = b.value; render(); break;
+    case 'rprev': vm = addM(vm, -({ mes: 1, tri: 3, ano: 12 }[rPeriod] || 1)); render(); break;
+    case 'rnext': vm = addM(vm, ({ mes: 1, tri: 3, ano: 12 }[rPeriod] || 1)); render(); break;
+    case 'new-cgroup': openCGroup(); break;
+    case 'edit-cgroup': openCGroup(id); break;
     case 'trip': openTrip(id); break;
     case 'new-trip': { const n = prompt('Nome da viagem (ex.: Douro, Budapeste)'); if (n && n.trim()) { S.trips.push({ id: uid(), name: n.trim() }); commit(); } break; }
     case 'setfy': fy = +b.value; render(); break;
@@ -1195,7 +1306,7 @@ document.addEventListener('click', e => {
   }
 });
 document.addEventListener('input', e => { if (e.target.name === 'custom') { e.target.form.querySelectorAll('input[name=color]').forEach(x => x.checked = false); } });
-document.addEventListener('change', e => { if (e.target.id === 'importFile' && e.target.files[0]) importData(e.target.files[0]); });
+document.addEventListener('change', e => { if (e.target.classList?.contains('evo')) { evoKey = e.target.value; render(); return; } if (e.target.id === 'importFile' && e.target.files[0]) importData(e.target.files[0]); });
 document.addEventListener('toggle', e => { if (e.target.matches?.('details[data-sec]') && e.target.open) openSection = e.target.dataset.sec; }, true);
 document.addEventListener('submit', e => {
   const f = e.target;
