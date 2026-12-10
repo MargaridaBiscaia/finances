@@ -1,5 +1,5 @@
 'use strict';
-/* Piggle: app pessoal de orçamento, goals e património. Dados guardados só neste dispositivo (localStorage). */
+/* Piggle: app pessoal de orçamento, planos e património. Dados guardados só neste dispositivo (localStorage). */
 
 const KEY = 'financas.v1';
 const $ = (s, r = document) => r.querySelector(s);
@@ -329,7 +329,7 @@ document.addEventListener('click', e => { const i = e.target; if (i.matches?.('.
 const field = (label, inner) => `<label class="f"><span>${label}</span>${inner}</label>`;
 const bar = (v, max, cls = '') => `<div class="bar ${cls}${max > 0 && v > max && cls !== 'pou' ? ' over' : ''}"><i style="width:${max > 0 ? Math.min(100, v / max * 100) : 0}%"></i></div>`;
 // Seletor de mês: setas mudam o ano; os meses ficam em bolinhas para saltar diretamente.
-const msw = (one = false) => {
+const msw = (one = true) => {
   const [y, m] = ymParts(vm), cur = curYM();
   return `<div class="msw2"><div class="yrow"><button data-act="yprevm" aria-label="Ano anterior">‹</button><span>${y}${diffM(cur, vm) > 0 ? '<span class="tag fut">previsão</span>' : ''}</span><button data-act="ynextm" aria-label="Ano seguinte">›</button></div>
     <div class="mpills${one ? ' one' : ''}">${MESES.map((n, i) => { const ym = `${y}-${pad(i + 1)}`; return `<button data-act="setm" data-m="${ym}" class="${ym === vm ? 'on' : ''} ${ym === cur ? 'now' : ''} ${diffM(cur, ym) > 0 ? 'futm' : ''}">${n.slice(0, 3)}</button>`; }).join('')}</div></div>`;
@@ -454,7 +454,7 @@ function vHome() {
     <div class="sum mute">${ys.months} ${ys.months === 1 ? 'mês' : 'meses'} contabilizados${ys.income ? ` · taxa de poupança ${pct(ys.poupado / ys.income * 100)}` : ''}</div>
     ${(() => { const yf = yearForecast(y); return `<button class="row" data-act="annual" data-y="${y}" style="border-top:1px solid var(--line);margin-top:8px"><div class="l"><div>Previsão para o ano todo</div><div class="mute">fixos + média dos ocasionais${yf.planned ? ` + ${fmt0(yf.planned)} planeados` : ''}</div></div><div class="r ${yf.poupado >= 0 ? 'pos' : 'neg'}">${fmt0(yf.poupado)} ›</div></button>`; })()}
   </div>
-  <div class="card"><h3>Goals<button class="btn small" data-act="tab" data-v="plans">Ver todos</button></h3>
+  <div class="card"><h3>Plan<button class="btn small" data-act="tab" data-v="plans">Ver todos</button></h3>
     ${plans.length ? plans.map(p => { const c = planCalc(p); return `<button class="row" data-act="plan" data-id="${p.id}"><div class="l"><div><b>${esc(p.name)}</b></div>${bar(c.saved, p.target, 'pou')}<div class="mute">${p.kind === 'spend' ? `Gasto planeado · ${fmt0(p.target)} em ${ymShort(p.end)}` : `${fmt0(c.saved)} de ${fmt0(p.target)} · <span class="${c.cls}">${c.status}</span>`}</div></div><div class="r">${c.monthly ? `${fmt0(c.monthly)}<div class="mute">/mês</div>` : ''}</div></button>`; }).join('') : '<div class="mute">Ainda não tens goals.</div>'}
   </div>
   <div class="card"><h3>Total<button class="btn small" data-act="tab" data-v="wealth">Detalhe</button></h3><div class="big" style="font-size:28px;font-weight:700">${fmt0(nw)}</div><div class="mute">${S.accounts.length} contas</div></div>`;
@@ -616,8 +616,8 @@ function openBulk() {
 
 function vMovMonth() {
   const s = summary(vm);
-  if (!s.items.length) return `${msw()}<button class="btn wide" data-act="bulk">+ Lista</button><div class="empty">Sem movimentos neste mês.<br>Usa o botão + para adicionar.</div>`;
-  let h = msw() + `<button class="btn wide" data-act="bulk" style="margin:0 0 6px">+ Lista</button><div class="card"><div class="grid2" style="margin:0"><div class="stat"><small>Ganho</small><b class="pos">${fmt(s.income)}</b></div><div class="stat"><small>Saídas</small><b>${fmt(s.consumo + s.poupanca)}</b></div></div></div>`;
+  if (!s.items.length) return `${msw()}<div class="empty">Sem movimentos neste mês.<br>Usa o botão + para adicionar.</div>`;
+  let h = msw() + `<div class="card"><div class="grid2" style="margin:0"><div class="stat"><small>Ganho</small><b class="pos">${fmt(s.income)}</b></div><div class="stat"><small>Saídas</small><b>${fmt(s.consumo + s.poupanca)}</b></div></div></div>`;
   let day = '';
   for (const it of s.items) {
     if (it.date !== day) { if (day) h += '</div>'; day = it.date; h += `<div class="day">${dateLabel(day)}</div><div class="card" style="padding:2px 14px">`; }
@@ -627,7 +627,7 @@ function vMovMonth() {
 }
 
 const goalLink = p => p.tripId ? (S.trips.find(t => t.id === p.tripId)?.name || '') : catName(p.categoryId);
-const KIND_TAG = k => k === 'spend' ? '<span class="tag gspend">Gasto planeado</span>' : '<span class="tag">Juntar dinheiro</span>';
+const KIND_TAG = k => k === 'spend' ? '<span class="tag gspend">Gasto planeado</span>' : '<span class="tag">Save</span>';
 function goalCard(p) {
   const c = planCalc(p);
   if (p.kind === 'spend') {
@@ -652,12 +652,12 @@ function goalCard(p) {
 function vPlans() {
   const save = S.plans.filter(p => p.kind !== 'spend'), spend = S.plans.filter(p => p.kind === 'spend').sort((a, b) => a.end.localeCompare(b.end));
   let h = '';
-  h += `<div class="sec-h">Gastos planeados</div><div class="mute" style="margin:0 4px">Despesas grandes com data (viagens, portátil, seguro anual). Entram logo na previsão do ano em Total › Anual.</div>`;
+  h += `<div class="sec-h">Gastos planeados</div><div class="mute" style="margin:0 4px">Despesas grandes com data (viagens, portátil, seguro anual). Entram logo na previsão do ano em Resumo › Ano.</div>`;
   h += spend.map(goalCard).join('') || '<div class="empty">Nenhum gasto planeado.</div>';
-  h += `<button class="btn wide" data-act="new-plan" data-kind="spend">+ New goal · gasto planeado</button>`;
-  h += `<div class="sec-h" style="margin-top:22px">Juntar dinheiro</div><div class="mute" style="margin:0 4px">Valores que queres ter de parte (fundo de emergência, entrada da casa).</div>`;
-  h += save.map(goalCard).join('') || '<div class="empty">Nenhum goal de poupança.</div>';
-  return h + `<button class="btn wide" data-act="new-plan" data-kind="save">+ New goal · juntar dinheiro</button>`;
+  h += `<button class="btn wide" data-act="new-plan" data-kind="spend">+ New plan · gasto planeado</button>`;
+  h += `<div class="sec-h" style="margin-top:22px">Save</div><div class="mute" style="margin:0 4px">Valores que queres ter de parte (fundo de emergência, entrada da casa).</div>`;
+  h += save.map(goalCard).join('') || '<div class="empty">Nenhum plano de poupança.</div>';
+  return h + `<button class="btn wide" data-act="new-plan" data-kind="save">+ New plan · save</button>`;
 }
 function openPlanEdit(id, kind) {
   const p = id ? S.plans.find(x => x.id === id) : null;
@@ -665,7 +665,7 @@ function openPlanEdit(id, kind) {
   const d = p || { kind: kind || 'save', name: '', target: '', start: curYM(), end: kind === 'spend' ? `${cy + 1}-12` : `${cy + 1}-06`, initial: '', annualReturn: '', categoryId: '' };
   const L = (save, spend) => `<span data-save="${esc(save)}" data-spend="${esc(spend)}"></span>`;
   const lab = (save, spend, inner) => `<label class="f"><span>${L(save, spend)}</span>${inner}</label>`;
-  const body = `<div class="seg">${[['save', 'Juntar dinheiro'], ['spend', 'Gasto planeado']].map(([v, l]) => `<label><input type="radio" name="kind" value="${v}" ${d.kind === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
+  const body = `<div class="seg">${[['save', 'Save'], ['spend', 'Gasto planeado']].map(([v, l]) => `<label><input type="radio" name="kind" value="${v}" ${d.kind === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
     <div class="mute">${L('Para juntar um valor e o manter de parte (fundo de emergência, entrada da casa).', 'Para uma despesa grande com data. O valor entra como gasto previsto nesse mês e muda a previsão do ano.')}</div>
     ${field('Nome', `<input name="name" value="${esc(d.name)}" data-save-ph="ex.: Fundo de emergência" data-spend-ph="ex.: Viagem à China">`)}
     <div class="f2">${lab('Quanto queres juntar (€)', 'Quanto vai custar (€)', moneyIn('target', d.target))}${lab('Até quando', 'Mês do gasto', monthIn('end', d.end))}</div>
@@ -675,12 +675,12 @@ function openPlanEdit(id, kind) {
     <div class="f2">${lab('Começar a juntar em', 'Começar a pôr de parte em', monthIn('start', d.start))}${lab('Já tenho (€)', 'Já tenho de parte (€)', moneyIn('initial', d.initial))}</div>
     <div class="only-save">${field('Rentabilidade anual estimada (%)', `<input name="annualReturn" inputmode="decimal" placeholder="0 se for dinheiro parado" value="${d.annualReturn === '' ? '' : String(d.annualReturn).replace('.', ',')}">`)}</div>`;
   const f = openModal({
-    title: p ? 'Editar goal' : 'New goal', body,
+    title: p ? 'Editar plan' : 'New plan', body,
     extra: p ? '<button type="button" class="danger" data-m="del">Apagar</button>' : '',
-    handlers: { del() { if (confirm('Apagar este goal e as suas entradas?')) { S.plans = S.plans.filter(x => x !== p); S.transactions.forEach(t => { if (t.planId === p.id) t.planId = ''; }); closeModal(); commit(); } } },
+    handlers: { del() { if (confirm('Apagar este plan e as suas entradas?')) { S.plans = S.plans.filter(x => x !== p); S.transactions.forEach(t => { if (t.planId === p.id) t.planId = ''; }); closeModal(); commit(); } } },
     submit(fd) {
       const target = num(fd.target), kind = fd.kind || 'save', start = fd.start || curYM();
-      if (!fd.name.trim()) { alert('Dá um nome ao goal.'); return false; }
+      if (!fd.name.trim()) { alert('Dá um nome ao plan.'); return false; }
       if (target <= 0) { alert(kind === 'spend' ? 'Indica quanto vai custar.' : 'Indica quanto queres juntar.'); return false; }
       if (!fd.end) { alert(kind === 'spend' ? 'Indica o mês do gasto.' : 'Indica até quando.'); return false; }
       if (diffM(start, fd.end) < 0) { alert('O início tem de ser antes do mês final.'); return false; }
@@ -702,7 +702,7 @@ function openPlan(id) {
   const p = S.plans.find(x => x.id === id); if (!p) return;
   const c = planCalc(p), spend = p.kind === 'spend';
   const sim = m => { const v = c.fv(m); return `Com <b>${fmt0(m)}</b>/mês chegas a <b>${fmt0(v)}</b> em ${ymShort(p.end)}: <b class="${v >= p.target ? 'pos' : 'neg'}">${v >= p.target ? `sobram ${fmt0(v - p.target)}` : `faltam ${fmt0(p.target - v)}`}</b>.`; };
-  const entries = `<div class="card"><h3>${spend ? 'Dinheiro posto de parte' : 'Entradas no goal'}</h3>
+  const entries = `<div class="card"><h3>${spend ? 'Dinheiro posto de parte' : 'Entradas no plan'}</h3>
       ${spend ? `<div class="mute">Opcional. Regista aqui o que vais guardando para este gasto.</div>` : ''}
       <div class="f2">${field('Valor (€)', moneyIn('c_amount', ''))}${field('Data', dateIn('c_date', todayStr()))}</div>
       <button type="button" class="btn pri wide" data-m="add">+ Registar entrada</button>
@@ -712,7 +712,7 @@ function openPlan(id) {
   const body = spend ? `${KIND_TAG('spend')}
     <div class="gbig" style="margin-top:8px">${fmt(p.target)}</div><div class="mute">em ${ymLabel(p.end)}${c.left ? ` · daqui a ${c.left} ${c.left === 1 ? 'mês' : 'meses'}` : ''}</div>
     <div class="note">Este valor entra como gasto previsto em ${ymLabel(p.end)} e reduz a poupança prevista de ${p.end.slice(0, 4)}. <button type="button" class="btn small" data-m="annual">Ver previsão de ${p.end.slice(0, 4)}</button></div>
-    ${p.categoryId || p.tripId ? `<div class="card"><h3>Gastos em ${esc(goalLink(p))}</h3>${bar(c.spent, p.target, 'des')}<div class="kv"><span>Já gasto</span><b>${fmt(c.spent)}</b></div><div class="kv"><span>Ainda disponível</span><b class="${p.target - c.spent >= 0 ? 'pos' : 'neg'}">${fmt(p.target - c.spent)}</b></div></div>` : '<div class="mute" style="margin-top:8px">Sem categoria nem viagem associada: os gastos reais não são descontados. Associa uma em Editar goal.</div>'}
+    ${p.categoryId || p.tripId ? `<div class="card"><h3>Gastos em ${esc(goalLink(p))}</h3>${bar(c.spent, p.target, 'des')}<div class="kv"><span>Já gasto</span><b>${fmt(c.spent)}</b></div><div class="kv"><span>Ainda disponível</span><b class="${p.target - c.spent >= 0 ? 'pos' : 'neg'}">${fmt(p.target - c.spent)}</b></div></div>` : '<div class="mute" style="margin-top:8px">Sem categoria associada: os gastos reais não são descontados. Associa uma em Editar plan.</div>'}
     ${c.left ? `<div class="kv"><span>Para teres o dinheiro pronto</span><b>${fmt(c.monthly)}/mês</b></div>` : ''}
     <div class="kv"><span>Já posto de parte</span><b>${fmt(c.saved)}</b></div>
     ${entries}`
@@ -726,10 +726,10 @@ function openPlan(id) {
     ${c.left ? `<div class="card"><h3>Simular</h3>${field('Quanto consigo pôr de parte por mês (€)', moneyIn('sim', Math.ceil(c.monthly)))}<div id="simOut">${sim(Math.ceil(c.monthly))}</div></div>` : ''}
     ${entries}`;
   const f = openModal({
-    title: p.name, body, extra: '<button type="button" data-m="edit">Editar goal</button>',
+    title: p.name, body, extra: '<button type="button" data-m="edit">Editar plan</button>',
     handlers: {
       edit() { openPlanEdit(p.id); },
-      annual() { closeModal(); fy = +p.end.slice(0, 4); wealthMode = 'anual'; view = 'wealth'; render(); window.scrollTo(0, 0); },
+      annual() { closeModal(); fy = +p.end.slice(0, 4); wealthMode = 'ano'; view = 'wealth'; render(); window.scrollTo(0, 0); },
       add(b, f) { const a = num(f.elements.c_amount.value); if (a === 0) { alert('Indica um valor (negativo para retirar).'); return; } p.contributions.push({ id: uid(), date: f.elements.c_date.value || todayStr(), amount: r2(a) }); save(); render(); openPlan(p.id); },
       rm(b) { p.contributions = p.contributions.filter(x => x.id !== b.dataset.id); save(); render(); openPlan(p.id); }
     }
@@ -737,12 +737,14 @@ function openPlan(id) {
   if (f.elements.sim) f.elements.sim.addEventListener('input', e => { $('#simOut').innerHTML = sim(num(e.target.value)); });
 }
 
-let wealthMode = 'mensal', fy = +curYM().slice(0, 4);
+let wealthMode = 'mes', fy = +curYM().slice(0, 4);
 function vWealth() {
-  const seg = `<div class="seg">${[['mensal', 'Mensal'], ['anual', 'Anual'], ['resumos', 'Resumos']].map(([v, l]) => `<label><input type="radio" name="wmode" value="${v}" ${wealthMode === v ? 'checked' : ''} data-act="wmode"><span>${l}</span></label>`).join('')}</div>`;
-  return seg + (wealthMode === 'anual' ? vAnnual() : wealthMode === 'resumos' ? vSummaries() : vMonthly());
+  const seg = `<div class="seg">${[['mes', 'Mês'], ['ano', 'Ano'], ['contas', 'Contas']].map(([v, l]) => `<label><input type="radio" name="wmode" value="${v}" ${wealthMode === v ? 'checked' : ''} data-act="wmode"><span>${l}</span></label>`).join('')}</div>`;
+  if (wealthMode === 'ano') return seg + vAnnual();
+  if (wealthMode === 'contas') return seg + vMonthly();
+  return seg + msw() + vSummaries([vm].filter(m => diffM(m, curYM()) >= 0 && diffM(firstYM(), m) >= 0));
 }
-/* ---------- Resumos (Totais › Resumos) ---------- */
+/* ---------- Resumo (Mês e Ano) ---------- */
 let rPeriod = 'mes', evoKey = '';
 const PERIODS = [['mes', 'Mês'], ['tri', 'Trimestre'], ['ano', 'Ano'], ['sempre', 'Sempre']];
 function periodMonths() {
@@ -763,14 +765,15 @@ const memberHit = (it, k) => { const [t, id] = k.split(':'); return t === 'cat' 
 const memberName = k => { const [t, id] = k.split(':'); return t === 'cat' ? catName(id) : t === 'grp' ? `Grupo ${S.groups.find(g => g.id === id)?.name || '?'}` : t === 'rec' ? `Fixo ${S.recurring.find(r => r.id === id)?.name || '?'}` : `Viagem ${S.trips.find(x => x.id === id)?.name || '?'}`; };
 const sumOf = list => list.reduce((a, it) => a + it.amount, 0);
 const rowKV = (label, v, n, extra = '') => `<div class="kv"><span>${label}${extra}</span><b>${fmt0(v)}${n > 1 ? `<span class="mute" style="font-weight:500"> · ${fmt0(v / n)}/mês</span>` : ''}</b></div>`;
-function vSummaries() {
-  const ms = periodMonths(), n = ms.length;
-  let h = `<div class="seg">${PERIODS.map(([v, l]) => `<label><input type="radio" name="rper" value="${v}" ${rPeriod === v ? 'checked' : ''} data-act="rper"><span>${l}</span></label>`).join('')}</div>`;
-  h += rPeriod === 'sempre' ? `<div class="msw"><span style="margin:auto">${periodLabel()}</span></div>` : `<div class="msw"><button data-act="rprev" aria-label="Anterior">‹</button><span>${periodLabel()}</span><button data-act="rnext" aria-label="Seguinte">›</button></div>`;
-  if (!n) return h + '<div class="empty">Não há dados neste período. Para o futuro, usa o separador Anual.</div>';
+function vSummaries(ms, yearMode = false) {
+  const n = ms.length;
+  let h = '';
+  if (false) h += `<div class="seg">${PERIODS.map(([v, l]) => `<label><input type="radio" name="rper" value="${v}" ${rPeriod === v ? 'checked' : ''} data-act="rper"><span>${l}</span></label>`).join('')}</div>`;
+  if (false) h += rPeriod === 'sempre' ? `<div class="msw"><span style="margin:auto">${periodLabel()}</span></div>` : `<div class="msw"><button data-act="rprev" aria-label="Anterior">‹</button><span>${periodLabel()}</span><button data-act="rnext" aria-label="Seguinte">›</button></div>`;
+  if (!n) return h + `<div class="empty">${yearMode ? 'Ainda não há dados deste ano.' : 'Não há dados neste mês. Para meses futuros, vê o separador Ano.'}</div>`;
   const items = ms.flatMap(m => monthItems(m)), inc = items.filter(i => i.type === 'income'), exp = items.filter(i => i.type === 'expense' && cat(i.categoryId)?.kind !== 'poupanca');
   const totInc = sumOf(inc), totExp = sumOf(exp);
-  h += n > 1 ? `<div class="mute" style="margin:0 4px">${n} meses · os valores por mês são médias</div>` : '';
+  h += yearMode ? `<div class="sec-h" style="margin-top:18px">O que já aconteceu em ${fy}</div><div class="mute" style="margin:0 4px">${n} ${n === 1 ? 'mês' : 'meses'} com dados · os valores por mês são médias</div>` : '';
   // 1. Ganhos
   const salCat = S.categories.filter(c => c.kind === 'receita' && norm(c.name).startsWith('salario')).map(c => c.id);
   const sal = inc.filter(i => salCat.includes(i.categoryId)), other = inc.filter(i => !salCat.includes(i.categoryId));
@@ -864,13 +867,14 @@ function vAnnual() {
   <div class="card hero"><h3>Poupança prevista em ${fy}</h3><div class="big ${yf.poupado >= 0 ? 'pos' : 'neg'}">${fmt0(yf.poupado)}</div>
     <div class="mute">${yf.income ? `${pct(yf.poupado / yf.income * 100)} do que vais ganhar` : ''}${yf.planned ? ` · sem os gastos planeados seriam ${fmt0(noPlan)}` : ''}</div>
     <div class="grid2"><div class="stat"><small>Ganho previsto</small><b>${fmt0(yf.income)}</b></div><div class="stat"><small>Gastos previstos</small><b>${fmt0(yf.gastos)}</b></div>
-    <div class="stat"><small>Gastos planeados</small><b>${fmt0(yf.planned)}</b></div><div class="stat"><small>Por mês, em média</small><b>${fmt0(yf.poupado / 12)}</b></div></div></div>
-  <div class="card"><h3>Como é feita a previsão</h3><div class="mute">Meses passados: valores reais. Meses seguintes: os fixos (os que variam entram com a estimativa), mais os gastos ocasionais médios, mais os gastos planeados dos goals.</div>
+    <div class="stat"><small>Gastos planeados</small><b>${fmt0(yf.planned)}</b></div><div class="stat"><small>Por mês, em média</small><b>${fmt0(yf.poupado / 12)}</b></div></div></div>`;
+  h += `<div class="card"><h3>Mês a mês</h3>${yf.months.map(x => `<div class="kv" style="align-items:center"><span style="text-transform:capitalize;color:var(--ink)">${MESES[+x.m.slice(5) - 1].slice(0, 3)}${x.real ? '' : `<span class="tag ${x.current ? '' : 'fut'}">${x.current ? 'atual' : 'previsão'}</span>`}<div class="mute" style="text-transform:none">ganho ${fmt0(x.income)} · gastos ${fmt0(x.gastos + x.plannedTot)}${x.plannedTot ? ` (inclui ${fmt0(x.plannedTot)} planeados)` : ''}</div></span><b class="${x.poupado >= 0 ? 'pos' : 'neg'}">${fmt0(x.poupado)}</b></div>`).join('')}</div>`;
+  h += `<div class="card"><h3>Como é feita a previsão</h3><div class="mute">Meses passados: valores reais. Meses seguintes: os fixos (os que variam entram com a estimativa), mais os gastos ocasionais médios, mais os gastos planeados (Plan).</div>
     <form data-form="occ">${field(`Gastos ocasionais por mês (média real: ${fmt0(oa.avg)}, de ${oa.months} ${oa.months === 1 ? 'mês' : 'meses'})`, moneyIn('occ', S.forecast.occ != null ? S.forecast.occ : Math.round(oa.avg)))}
     <div class="btns"><button class="btn pri">Usar este valor</button>${S.forecast.occ != null ? '<button type="button" class="btn" data-act="occ-reset">Voltar à média real</button>' : ''}</div></form></div>`;
   const plans = yf.months.flatMap(x => x.planned.map(pl => ({ ...pl, m: x.m })));
   if (plans.length) h += `<div class="card"><h3>Gastos planeados em ${fy}</h3>${plans.map(x => `<button class="row" data-act="plan" data-id="${x.p.id}"><div class="l"><div>${esc(x.p.name)}</div><div class="mute">${ymLabel(x.m)}</div></div><div class="r neg">−${fmt0(x.amount)}</div></button>`).join('')}</div>`;
-  h += `<div class="card"><h3>Mês a mês</h3>${yf.months.map(x => `<div class="kv" style="align-items:center"><span style="text-transform:capitalize;color:var(--ink)">${MESES[+x.m.slice(5) - 1].slice(0, 3)}${x.real ? '' : `<span class="tag ${x.current ? '' : 'fut'}">${x.current ? 'atual' : 'previsão'}</span>`}<div class="mute" style="text-transform:none">ganho ${fmt0(x.income)} · gastos ${fmt0(x.gastos + x.plannedTot)}${x.plannedTot ? ` (inclui ${fmt0(x.plannedTot)} planeados)` : ''}</div></span><b class="${x.poupado >= 0 ? 'pos' : 'neg'}">${fmt0(x.poupado)}</b></div>`).join('')}</div>`;
+  h += vSummaries(Array.from({ length: 12 }, (_, i) => `${fy}-${pad(i + 1)}`).filter(m => diffM(m, curYM()) >= 0 && diffM(firstYM(), m) >= 0), true);
   return h;
 }
 function vMonthly() {
@@ -878,7 +882,7 @@ function vMonthly() {
   const nw = netWorth(upto), prevM = addM(vm, -1), prev = netWorth(`${prevM}-31`);
   const totInv = S.accounts.filter(a => a.kind === 'investimento');
   const inv = totInv.reduce((x, a) => x + accInvested(a, upto), 0), invV = totInv.reduce((x, a) => x + accValue(a, upto), 0);
-  let h = msw(true) + (fut ? `<div class="note">Ainda não há valores para meses futuros. Para veres o que se prevê, usa o separador Anual.</div>` : '') + `<div class="card hero"><h3>Total ${isCur ? 'hoje' : `no fim de ${MESES[+vm.slice(5) - 1]} ${vm.slice(0, 4)}`}</h3><div class="big">${fmt(nw)}</div>
+  let h = msw(true) + (fut ? `<div class="note">Ainda não há valores para meses futuros. Para veres o que se prevê, usa o separador Ano.</div>` : '') + `<div class="card hero"><h3>Total ${isCur ? 'hoje' : `no fim de ${MESES[+vm.slice(5) - 1]} ${vm.slice(0, 4)}`}</h3><div class="big">${fmt(nw)}</div>
     <div class="mute">${nw - prev >= 0 ? '+' : '−'}${fmt0(Math.abs(nw - prev))} desde o fim de ${MESES[+prevM.slice(5) - 1]}</div>
     ${inv ? `<div class="grid2"><div class="stat"><small>Investido</small><b>${fmt0(inv)}</b></div><div class="stat"><small>Ganho dos investimentos</small><b class="${invV - inv >= 0 ? 'pos' : 'neg'}">${fmt0(invV - inv)}${inv ? ` (${((invV - inv) / inv * 100).toFixed(1).replace('.', ',')}%)` : ''}</b></div></div>` : ''}</div>`;
   h += `<div class="card" style="padding:2px 14px">` + (S.accounts.map(a => {
@@ -917,7 +921,7 @@ function vSettings() {
     ${S.recurring.map(r => `<button class="row" data-act="edit-rec" data-id="${r.id}"><div class="l"><div>${esc(r.name)}</div><div class="mute">${FREQ[r.freq] || r.freq + ' meses'}${r.variable ? ' · varia' : ''} · ${esc(catName(r.categoryId))}${r.end ? ` · até ${ymShort(r.end)}` : ''}</div></div><div class="r">${amt(r)}</div></button>`).join('') || '<div class="empty">Sem fixos.</div>'}
     <button class="btn pri wide" data-act="new-rec">+ Novo fixo</button>
   </details>
-  <details class="card" ${op('look')} data-sec="look"><summary>Colors</summary>
+  <details class="card" ${op('look')} data-sec="look"><summary>Cores</summary>
     <div class="f"><span>Paleta</span><div class="pals">${[...PALETTES.map(p => ({ id: p.id, name: p.name, v: DARK.matches ? p.dark : p.light, own: false })), ...S.theme.custom.map(x => ({ id: x.id, name: x.name, v: customVars(x.c), own: true }))].map(p => `
       <div class="pal ${S.theme.palette === p.id ? 'on' : ''}"><button type="button" data-act="palette" data-id="${p.id}"><span class="strip">${swatchStrip(p.v)}</span><span class="pn">${esc(p.name)}</span></button>${p.own ? `<button type="button" class="btn small" data-act="edit-palette" data-id="${p.id}">Editar</button>` : ''}</div>`).join('')}</div>
       <button type="button" class="btn wide" data-act="new-palette">+ Criar paleta</button>
@@ -927,7 +931,7 @@ function vSettings() {
     <label class="custom"><input type="color" name="custom" value="${hexOf(S.theme.color || paletteVars().pri)}"><i>+</i></label></div></div>
     <div class="f"><span>Cores da regra</span><div class="f2" style="grid-template-columns:1fr 1fr 1fr">${['necessidade', 'desejo', 'poupanca'].map(k => `<label class="f" style="margin:0"><span>${KINDS_PL[k]}</span><input type="color" name="k_${k}" value="${hexOf(S.theme.kinds[k] || paletteVars()[{ necessidade: 'k-nec', desejo: 'k-des', poupanca: 'k-pou' }[k]])}" style="height:44px;padding:4px"></label>`).join('')}</div></div>
     <div class="f"><span>Cores dos números</span><div class="f2" style="grid-template-columns:1fr 1fr 1fr">${Object.keys(STATUS_COLORS).map(k => `<label class="f" style="margin:0"><span class="${k}">${STATUS_LABELS[k]}</span><input type="color" name="s_${k}" value="${hexOf(S.theme.status[k] || paletteVars()[k])}" style="height:44px;padding:4px"></label>`).join('')}</div>
-    <div class="mute">Positivo: poupado, ganhos, objetivo atingido. Negativo: excessos e valores abaixo de zero. Aviso: goals atrasados.</div></div>
+    <div class="mute">Positivo: poupado, ganhos, objetivo atingido. Negativo: excessos e valores abaixo de zero. Aviso: planos atrasados.</div></div>
     <button class="btn pri wide">Guardar aparência</button> <button type="button" class="btn wide" data-act="reset-look">Limpar ajustes finos</button></form>
   </details>
   <details class="card" ${op('data')} data-sec="data"><summary>Dados e cópia de segurança</summary>
@@ -936,7 +940,7 @@ function vSettings() {
     <button class="btn" data-act="example">Carregar exemplo</button><button class="btn danger" data-act="reset">Apagar tudo</button></div>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
   </details>
-  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 30</div>`;
+  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 31</div>`;
 }
 
 /* ---------- Formulários ---------- */
@@ -946,7 +950,7 @@ function openTx(id) {
   const body = typeSeg(d.type) + field('Valor total (€)', moneyIn('amount', t ? (t.total ?? t.amount) : '', true)) + splitSeg(d.split || 1) + field('Categoria', catSelect('categoryId', d.categoryId)) + newCatFields()
     + accFields(d)
     + `<div class="f2">${field('Data', dateIn('date', d.date))}${field('Nota', `<input name="note" value="${esc(d.note)}" placeholder="opcional">`)}</div>`
-    + (S.plans.length ? field('Associar a um goal (opcional)', `<select name="planId"><option value="">— nenhum —</option>${S.plans.map(p => `<option value="${p.id}" ${p.id === d.planId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>`) : '');
+    + (S.plans.length ? field('Associar a um plan (opcional)', `<select name="planId"><option value="">— nenhum —</option>${S.plans.map(p => `<option value="${p.id}" ${p.id === d.planId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>`) : '');
   const f = openModal({
     title: t ? 'Editar movimento' : 'Novo movimento', body,
     extra: t ? '<button type="button" class="danger" data-m="del">Apagar</button>' : '<button type="button" data-m="bulk">Lista</button>',
@@ -1274,7 +1278,7 @@ function openPaletteEdit(id) {
     }
   });
 }
-const TITLES = { home: 'Piggle', mov: 'Movimentos', plans: 'Goals', wealth: 'Totais', settings: 'Definições' };
+const TITLES = { home: 'Piggle', mov: 'Movimentos', plans: 'Plan', wealth: 'Resumo', settings: 'Definições' };
 function render() {
   MEMO.clear();
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === view));
@@ -1309,7 +1313,7 @@ document.addEventListener('click', e => {
     case 'setfy': fy = +b.value; render(); break;
     case 'yprev': fy--; render(); break;
     case 'ynext': fy++; render(); break;
-    case 'annual': fy = +b.dataset.y; wealthMode = 'anual'; view = 'wealth'; render(); window.scrollTo(0, 0); break;
+    case 'annual': fy = +b.dataset.y; wealthMode = 'ano'; view = 'wealth'; render(); window.scrollTo(0, 0); break;
     case 'occ-reset': S.forecast.occ = null; commit(); break;
     case 'new-tx': openTx(); break;
     case 'bulk': openBulk(); break;
