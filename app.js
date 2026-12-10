@@ -329,10 +329,17 @@ document.addEventListener('click', e => { const i = e.target; if (i.matches?.('.
 const field = (label, inner) => `<label class="f"><span>${label}</span>${inner}</label>`;
 const bar = (v, max, cls = '') => `<div class="bar ${cls}${max > 0 && v > max && cls !== 'pou' ? ' over' : ''}"><i style="width:${max > 0 ? Math.min(100, v / max * 100) : 0}%"></i></div>`;
 // Seletor de mês: setas mudam o ano; os meses ficam em bolinhas para saltar diretamente.
-const msw = (one = true) => {
-  const [y, m] = ymParts(vm), cur = curYM();
-  return `<div class="msw2"><div class="yrow"><button data-act="yprevm" aria-label="Ano anterior">‹</button><span>${y}${diffM(cur, vm) > 0 ? '<span class="tag fut">previsão</span>' : ''}</span><button data-act="ynextm" aria-label="Ano seguinte">›</button></div>
-    <div class="mpills${one ? ' one' : ''}">${MESES.map((n, i) => { const ym = `${y}-${pad(i + 1)}`; return `<button data-act="setm" data-m="${ym}" class="${ym === vm ? 'on' : ''} ${ym === cur ? 'now' : ''} ${diffM(cur, ym) > 0 ? 'futm' : ''}">${n.slice(0, 3)}</button>`; }).join('')}</div></div>`;
+// Seletor de mês compacto: ‹ Mês Ano ▾ ›. Ao tocar no nome abre um calendário (ano + grelha de 12 meses).
+let pickOpen = false, pickYear = null;
+const msw = () => {
+  const [y] = ymParts(vm), cur = curYM(), py = pickYear ?? y;
+  const head = `<div class="mbar"><button data-act="mprev" aria-label="Mês anterior">‹</button>
+    <button class="mlabel" data-act="mpick" aria-expanded="${pickOpen}"><span>${ymLabel(vm)}</span>${diffM(cur, vm) > 0 ? '<span class="tag fut">previsão</span>' : ''}<span class="caret">${pickOpen ? '▴' : '▾'}</span></button>
+    <button data-act="mnext" aria-label="Mês seguinte">›</button></div>`;
+  if (!pickOpen) return `<div class="msel">${head}</div>`;
+  return `<div class="msel open">${head}<div class="mcal"><div class="ycal"><button data-act="pyprev" aria-label="Ano anterior">‹</button><b>${py}</b><button data-act="pynext" aria-label="Ano seguinte">›</button></div>
+    <div class="mgrid">${MESES.map((n, i) => { const ym = `${py}-${pad(i + 1)}`; return `<button data-act="setm" data-m="${ym}" class="${ym === vm ? 'on' : ''} ${ym === cur ? 'now' : ''} ${diffM(cur, ym) > 0 ? 'futm' : ''}">${n.slice(0, 3)}</button>`; }).join('')}</div>
+    ${vm !== cur ? `<button class="btn small" data-act="setm" data-m="${cur}" style="margin-top:8px">Ir para o mês atual</button>` : ''}</div></div>`;
 };
 const amt = (it) => `<span class="${it.type === 'income' ? 'pos' : ''}">${it.type === 'income' ? '+' : '−'}${fmt(it.amount)}</span>`;
 
@@ -863,7 +870,7 @@ function vAnnual() {
   const noPlan = yf.poupado + yf.planned;
   const cy = +cur.slice(0, 4);
   const yrs = fy === cy ? [cy - 1, cy, cy + 1] : fy < cy ? [fy, fy + 1, fy + 2] : [fy - 2, fy - 1, fy].map(x => x < cy - 1 ? x : x);
-  let h = `<div class="yseg"><button data-act="yprev" aria-label="Ano anterior">‹</button><div class="seg" style="margin:0;flex:1">${[...new Set(yrs)].map(y => `<label><input type="radio" name="fyear" value="${y}" ${fy === y ? 'checked' : ''} data-act="setfy"><span>${y}</span></label>`).join('')}</div><button data-act="ynext" aria-label="Ano seguinte">›</button></div>
+  let h = `<div class="msel"><div class="mbar"><button data-act="yprev" aria-label="Ano anterior">‹</button><span class="mlabel" style="cursor:default">${fy}${fy !== cy ? `<span class="tag ${fy > cy ? 'fut' : ''}">${fy > cy ? 'previsão' : 'passado'}</span>` : ''}</span><button data-act="ynext" aria-label="Ano seguinte">›</button></div></div>
   <div class="card hero"><h3>Poupança prevista em ${fy}</h3><div class="big ${yf.poupado >= 0 ? 'pos' : 'neg'}">${fmt0(yf.poupado)}</div>
     <div class="mute">${yf.income ? `${pct(yf.poupado / yf.income * 100)} do que vais ganhar` : ''}${yf.planned ? ` · sem os gastos planeados seriam ${fmt0(noPlan)}` : ''}</div>
     <div class="grid2"><div class="stat"><small>Ganho previsto</small><b>${fmt0(yf.income)}</b></div><div class="stat"><small>Gastos previstos</small><b>${fmt0(yf.gastos)}</b></div>
@@ -940,7 +947,7 @@ function vSettings() {
     <button class="btn" data-act="example">Carregar exemplo</button><button class="btn danger" data-act="reset">Apagar tudo</button></div>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
   </details>
-  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 32</div>`;
+  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 33</div>`;
 }
 
 /* ---------- Formulários ---------- */
@@ -1288,20 +1295,21 @@ function render() {
   $('#title').textContent = view === 'home' ? (S.theme.appName || TITLES.home) : TITLES[view];
   $('#fab').hidden = !(view === 'home' || view === 'mov');
   $('#main').innerHTML = { home: vHome, mov: vMov, plans: vPlans, wealth: vWealth, settings: vSettings }[view]();
-  const pills = $('.mpills.one'), on = pills && pills.querySelector('.on');
-  if (on) pills.scrollLeft = on.offsetLeft - (pills.clientWidth - on.offsetWidth) / 2;
 }
 
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b || b.closest('#modal')) return;
   const id = b.dataset.id;
   switch (b.dataset.act) {
-    case 'tab': view = b.dataset.v; if (b.dataset.open) openSection = b.dataset.open; render(); window.scrollTo(0, 0); break;
-    case 'mprev': vm = addM(vm, -1); render(); break;
+    case 'tab': pickOpen = false; view = b.dataset.v; if (b.dataset.open) openSection = b.dataset.open; render(); window.scrollTo(0, 0); break;
+    case 'mprev': vm = addM(vm, -1); pickYear = null; render(); break;
     case 'yprevm': vm = addM(vm, -12); render(); break;
     case 'ynextm': vm = addM(vm, 12); render(); break;
-    case 'setm': vm = b.dataset.m; render(); break;
-    case 'mnext': vm = addM(vm, 1); render(); break;
+    case 'setm': vm = b.dataset.m; pickOpen = false; pickYear = null; render(); break;
+    case 'mpick': pickOpen = !pickOpen; pickYear = null; render(); break;
+    case 'pyprev': pickYear = (pickYear ?? +vm.slice(0, 4)) - 1; render(); break;
+    case 'pynext': pickYear = (pickYear ?? +vm.slice(0, 4)) + 1; render(); break;
+    case 'mnext': vm = addM(vm, 1); pickYear = null; render(); break;
     case 'wmode': wealthMode = b.value; render(); break;
     case 'mmode': movMode = b.value; render(); break;
     case 'rper': rPeriod = b.value; render(); break;
