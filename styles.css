@@ -136,3 +136,8 @@ details.card[open] summary::after{transform:rotate(-90deg)}
 .offm input:checked+span{background:var(--neg);border-color:var(--neg);color:#fff;text-decoration:line-through}
 .f input,.f select{min-width:0;max-width:100%}
 .f2>*{min-width:0}
+.f textarea{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);font:inherit;font-size:16px;color:var(--ink);resize:vertical}
+.bulkrow{padding:10px 12px}
+.bulkrow .f{margin:6px 0}
+.bk{display:flex;gap:8px;align-items:center}
+.bk input{width:20px;height:20px}

@@ -46,7 +46,7 @@ const DEFAULT_CATS = [
 ];
 
 function baseState() {
-  const s = { version: 1, migrated: 2, trips: [], forecast: { occ: null }, theme: { color: '', appName: 'Piggle', kinds: {}, status: {}, palette: 'mar', custom: [] }, rules: { necessidade: 50, desejo: 30, poupanca: 20 }, groups: [], categories: [], recurring: [], transactions: [], plans: [], accounts: [] };
+  const s = { version: 1, migrated: 2, trips: [], aliases: {}, forecast: { occ: null }, theme: { color: '', appName: 'Piggle', kinds: {}, status: {}, palette: 'mar', custom: [] }, rules: { necessidade: 50, desejo: 30, poupanca: 20 }, groups: [], categories: [], recurring: [], transactions: [], plans: [], accounts: [] };
   for (const [g, cats] of DEFAULT_CATS) {
     const gid = uid(); s.groups.push({ id: gid, name: g });
     for (const [n, k] of cats) s.categories.push({ id: uid(), groupId: gid, name: n, kind: k, budget: null });
@@ -149,7 +149,7 @@ function normalize(s) {
   s.accounts.forEach(a => { a.contributions = a.contributions || []; a.snapshots = a.snapshots || []; });
   migrateNames(s); migrate2(s);
   s.forecast = Object.assign({ occ: null }, s.forecast || {});
-  s.trips = s.trips || [];
+  s.trips = s.trips || []; s.aliases = s.aliases || {};
   s.version = 1; return s;
 }
 let S = load();
@@ -174,7 +174,7 @@ function monthItems(m) {
     if (!r.start) continue;
     const d = diffM(r.start, m);
     if (d < 0 || (r.end && diffM(m, r.end) < 0) || d % (r.freq || 1) || r.skips.includes(m) || r.offMonths.includes(+m.slice(5))) continue;
-    const real = r.variable ? r.actuals[m] : undefined, pending = r.variable && real == null;
+    const real = r.actuals[m], pending = r.variable && real == null;
     out.push({ id: `r:${r.id}:${m}`, rid: r.id, date: `${m}-${pad(Math.min(r.day || 1, 28))}`, type: r.type, amount: r2((pending ? estimate(r, m) : (real ?? r.amount)) / (r.split || 1)), split: r.split || 1, categoryId: r.categoryId, note: r.name, src: 'r', pending, future: diffM(curYM(), m) > 0 });
   }
   return out.sort((a, b) => b.date.localeCompare(a.date) || (a.src === 'r') - (b.src === 'r'));
@@ -417,10 +417,127 @@ function openTrip(id) {
     submit(fd) { if (!fd.name.trim()) { alert('Dá um nome à viagem.'); return false; } t.name = fd.name.trim(); commit(); }
   });
 }
+/* ---------- Adicionar vários (colar uma lista) ---------- */
+const norm = t => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+// Palavras conhecidas → nome de categoria (usadas só quando a app ainda não aprendeu nada para essa palavra).
+const SYN = {
+  casa: 'Renda', renda: 'Renda', luz: 'Luz/água/gás', agua: 'Luz/água/gás', gas: 'Luz/água/gás', eletricidade: 'Luz/água/gás', edp: 'Luz/água/gás',
+  vodafone: 'Internet', meo: 'Internet', nos: 'Internet', internet: 'Internet',
+  gasolina: 'Combustível', gasoleo: 'Combustível', combustivel: 'Combustível', galp: 'Combustível', bp: 'Combustível', repsol: 'Combustível',
+  continente: 'Compras', pingo: 'Compras', lidl: 'Compras', aldi: 'Compras', mercadona: 'Compras', minipreco: 'Compras', auchan: 'Compras', chinoca: 'Compras', supermercado: 'Compras', compras: 'Compras',
+  jantar: 'Go out', almoco: 'Go out', restaurante: 'Go out', saida: 'Go out', bar: 'Go out', copos: 'Go out',
+  cafe: 'Café', farmacia: 'Farmácia', ginasio: 'Ginásio', propinas: 'Doutoramento', livro: 'Livros', livros: 'Livros',
+  alojamento: 'Viagens', hotel: 'Viagens', airbnb: 'Viagens', voo: 'Viagens', voos: 'Viagens', booking: 'Viagens', viagem: 'Viagens',
+};
+const catByName = n => S.categories.find(c => norm(c.name) === norm(n));
+function parseLines(text, sepSums) {
+  const out = [];
+  for (const raw of text.split(/\n/)) {
+    let line = raw.trim(); if (!line) continue;
+    let date = null;
+    const dm = line.match(/^(\d{1,2})[\/.-](\d{1,2})(?:[\/.-](\d{2,4}))?\s+/);
+    if (dm) { const y = dm[3] ? (dm[3].length === 2 ? '20' + dm[3] : dm[3]) : null; date = { d: +dm[1], m: +dm[2], y }; line = line.slice(dm[0].length); }
+    const first = line.search(/\d/);
+    if (first < 0) continue;
+    const name = line.slice(0, first).replace(/[:\-–=]+\s*$/, '').trim() || 'Sem nome';
+    const nums = (line.slice(first).match(/\d+(?:[.,]\d{1,2})?/g) || []).map(v => num(v)).filter(v => v > 0);
+    if (!nums.length) continue;
+    if (sepSums) nums.forEach(v => out.push({ name, total: v, date }));
+    else out.push({ name, total: r2(nums.reduce((a, v) => a + v, 0)), date, parts: nums.length });
+  }
+  return out;
+}
+// Decide o destino de uma linha: confirmar um fixo, ou uma categoria (e viagem).
+function guessDest(name, m) {
+  const n = norm(name), words = n.split(' ');
+  const recs = S.recurring.filter(r => r.type === 'expense' && r.start <= m && (!r.end || r.end >= m) && !r.offMonths.includes(+m.slice(5)));
+  const trip = S.trips.find(t => words.some(w => w.length >= 3 && norm(t.name).startsWith(w)));
+  const learned = S.aliases[n] || S.aliases[words[0]];
+  if (learned) {
+    if (learned.dest.startsWith('rec:') && S.recurring.some(r => 'rec:' + r.id === learned.dest)) return { dest: learned.dest, tripId: learned.tripId || trip?.id || '' };
+    if (learned.dest.startsWith('cat:') && cat(learned.dest.slice(4))) return { dest: learned.dest, tripId: learned.tripId || trip?.id || '' };
+  }
+  const rec = recs.find(r => { const rn = norm(r.name); return rn === n || words.some(w => w.length >= 3 && rn.split(' ').includes(w)); });
+  if (rec && !trip) return { dest: 'rec:' + rec.id, tripId: '' };
+  if (trip) { const v = catByName('Viagens'); if (v) return { dest: 'cat:' + v.id, tripId: trip.id }; }
+  let c = null;
+  for (const w of words) { if (SYN[w] && catByName(SYN[w])) { c = catByName(SYN[w]); break; } }
+  if (!c) c = S.categories.find(x => x.kind !== 'receita' && words.some(w => w.length >= 3 && norm(x.name).split(' ').includes(w)));
+  if (c) {
+    const inCat = recs.filter(r => r.categoryId === c.id);
+    if (inCat.length === 1) return { dest: 'rec:' + inCat[0].id, tripId: '' };
+    return { dest: 'cat:' + c.id, tripId: '' };
+  }
+  return { dest: '', tripId: '' };
+}
+function destSelect(i, sel, m) {
+  const recs = S.recurring.filter(r => r.type === 'expense');
+  let h = `<select name="dest${i}"><option value="">— escolhe —</option>`;
+  if (recs.length) h += `<optgroup label="Confirmar valor de um fixo">${recs.map(r => `<option value="rec:${r.id}" ${sel === 'rec:' + r.id ? 'selected' : ''}>Fixo: ${esc(r.name)}</option>`).join('')}</optgroup>`;
+  for (const g of S.groups) {
+    const cs = S.categories.filter(c => c.groupId === g.id && c.kind !== 'receita'); if (!cs.length) continue;
+    h += `<optgroup label="${esc(g.name)}">${cs.map(c => `<option value="cat:${c.id}" ${sel === 'cat:' + c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</optgroup>`;
+  }
+  return h + '</select>';
+}
+function openBulk() {
+  const defDate = vm === curYM() ? todayStr() : `${vm}-15`;
+  const body = `<div class="mute">Cola uma lista, uma coisa por linha. Ex.: <i>jantar douro 63+75</i>, <i>gasolina 65,37</i>, <i>Casa 800</i>. Se a linha começar por uma data (15/11), é usada essa data.</div>
+    ${field('Lista', '<textarea name="text" rows="8" placeholder="continente 78+14+45\ngas 54,27\nvodafone 44,48"></textarea>')}
+    <div class="f2">${field('Data dos movimentos', `<input type="date" name="date" value="${defDate}">`)}<label class="f"><span>Somas (63+75)</span><select name="sep"><option value="1">Um movimento por valor</option><option value="0">Juntar num só</option></select></label></div>
+    ${splitSeg(lastSplit())}
+    <button type="button" class="btn pri wide" data-m="read">Ler lista</button>
+    <div id="bulkPrev"></div>`;
+  let rows = [];
+  const f = openModal({
+    title: 'Adicionar vários', body, submitLabel: 'Adicionar todos',
+    handlers: {
+      read(b, f) {
+        const date = f.elements.date.value || defDate, m = date.slice(0, 7);
+        rows = parseLines(f.elements.text.value, f.elements.sep.value === '1').map(r => {
+          const d = r.date ? `${r.date.y || date.slice(0, 4)}-${pad(r.date.m)}-${pad(r.date.d)}` : date;
+          return { ...r, date: d, ...guessDest(r.name, d.slice(0, 7)) };
+        });
+        const split = +f.elements.split.value || 1;
+        $('#bulkPrev').innerHTML = rows.length ? `<div class="sec-h" style="margin-top:14px">Confirma antes de adicionar</div>` + rows.map((r, i) => `
+          <div class="card bulkrow"><label class="bk"><input type="checkbox" name="on${i}" checked><b>${esc(r.name)}</b> <span class="mute">${dateLabel(r.date)}</span></label>
+            <div class="f2"><label class="f"><span>Total (€)</span>${moneyIn('v' + i, r.total)}</label><label class="f"><span>Dividir</span><select name="sp${i}">${SPLITS.map(([v, l]) => `<option value="${v}" ${v === split ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
+            ${field('Onde fica', destSelect(i, r.dest, r.date.slice(0, 7)))}
+            <div class="tripbox">${field('Viagem', tripSelect(r.tripId).replace('name="tripId"', `name="tr${i}"`).replace('<option value="__new">+ Nova viagem…</option>', ''))}</div>
+          </div>`).join('') : '<div class="empty">Não encontrei linhas com valores.</div>';
+        rows.forEach((r, i) => { const s = f.elements['dest' + i], box = s.closest('.bulkrow').querySelector('.tripbox'); const up = () => box.hidden = s.value.startsWith('rec:'); s.addEventListener('change', up); up(); });
+      }
+    },
+    submit(fd) {
+      if (!rows.length) { alert('Primeiro carrega em "Ler lista".'); return false; }
+      const missing = rows.findIndex((r, i) => fd['on' + i] && !fd['dest' + i]);
+      if (missing >= 0) { alert(`Escolhe onde fica "${rows[missing].name}".`); return false; }
+      let nTx = 0, nRec = 0;
+      rows.forEach((r, i) => {
+        if (!fd['on' + i]) return;
+        const total = r2(num(fd['v' + i])), split = +fd['sp' + i] || 1, dest = fd['dest' + i], tripId = fd['tr' + i] || '';
+        if (!(total > 0)) return;
+        if (dest.startsWith('rec:')) {
+          const rec = S.recurring.find(x => 'rec:' + x.id === dest), m = r.date.slice(0, 7);
+          rec.actuals[m] = r2(total / split * (rec.split || 1)); rec.skips = rec.skips.filter(x => x !== m); nRec++;
+        } else {
+          S.transactions.push({ id: uid(), type: 'expense', total, split, amount: r2(total / split), categoryId: dest.slice(4), date: r.date, note: r.name.charAt(0).toUpperCase() + r.name.slice(1), planId: '', tripId }); nTx++;
+        }
+        const key = norm(r.name);
+        S.aliases[key] = { dest, tripId };
+        const w0 = key.split(' ')[0]; if (w0 && w0.length >= 3 && !tripId) S.aliases[w0] = { dest, tripId: '' };
+      });
+      vm = rows[0].date.slice(0, 7); commit();
+      alert(`Adicionados ${nTx} movimentos${nRec ? ` e confirmados ${nRec} valores de fixos` : ''}.`);
+    }
+  });
+  f.querySelectorAll('input[name=split]').forEach(r => r.addEventListener('change', () => localStorage.setItem('piggle.split', r.value)));
+}
+
 function vMovMonth() {
   const s = summary(vm);
-  if (!s.items.length) return `${msw()}<div class="empty">Sem movimentos neste mês.<br>Usa o botão + para adicionar.</div>`;
-  let h = msw() + `<div class="card"><div class="grid2" style="margin:0"><div class="stat"><small>Ganho</small><b class="pos">${fmt(s.income)}</b></div><div class="stat"><small>Saídas</small><b>${fmt(s.consumo + s.poupanca)}</b></div></div></div>`;
+  if (!s.items.length) return `${msw()}<button class="btn wide" data-act="bulk">+ Adicionar vários (colar lista)</button><div class="empty">Sem movimentos neste mês.<br>Usa o botão + para adicionar.</div>`;
+  let h = msw() + `<button class="btn wide" data-act="bulk" style="margin:0 0 6px">+ Adicionar vários (colar lista)</button><div class="card"><div class="grid2" style="margin:0"><div class="stat"><small>Ganho</small><b class="pos">${fmt(s.income)}</b></div><div class="stat"><small>Saídas</small><b>${fmt(s.consumo + s.poupanca)}</b></div></div></div>`;
   let day = '';
   for (const it of s.items) {
     if (it.date !== day) { if (day) h += '</div>'; day = it.date; h += `<div class="day">${dateLabel(day)}</div><div class="card" style="padding:2px 14px">`; }
@@ -624,7 +741,7 @@ function vSettings() {
     <button class="btn" data-act="example">Carregar exemplo</button><button class="btn danger" data-act="reset">Apagar tudo</button></div>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
   </details>
-  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 18 (junta ficheiros)</div>`;
+  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 19</div>`;
 }
 
 /* ---------- Formulários ---------- */
@@ -637,8 +754,8 @@ function openTx(id) {
     + (S.plans.length ? field('Associar a um goal (opcional)', `<select name="planId"><option value="">— nenhum —</option>${S.plans.map(p => `<option value="${p.id}" ${p.id === d.planId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>`) : '');
   const f = openModal({
     title: t ? 'Editar movimento' : 'Novo movimento', body,
-    extra: t ? '<button type="button" class="danger" data-m="del">Apagar</button>' : '',
-    handlers: { del() { if (confirm('Apagar este movimento?')) { S.transactions = S.transactions.filter(x => x !== t); closeModal(); commit(); } } },
+    extra: t ? '<button type="button" class="danger" data-m="del">Apagar</button>' : '<button type="button" data-m="bulk">Vários de uma vez</button>',
+    handlers: { bulk() { openBulk(); }, del() { if (confirm('Apagar este movimento?')) { S.transactions = S.transactions.filter(x => x !== t); closeModal(); commit(); } } },
     submit(fd) {
       const amount = num(fd.amount);
       if (amount <= 0) { alert('Indica um valor maior que zero.'); return false; }
@@ -956,6 +1073,7 @@ document.addEventListener('click', e => {
     case 'annual': fy = +b.dataset.y; wealthMode = 'anual'; view = 'wealth'; render(); window.scrollTo(0, 0); break;
     case 'occ-reset': S.forecast.occ = null; commit(); break;
     case 'new-tx': openTx(); break;
+    case 'bulk': openBulk(); break;
     case 'item': if (id.startsWith('r:')) { const [, rid, m] = id.split(':'); const r = S.recurring.find(x => x.id === rid); if (r && r.variable) openConfirm(r, m); else openRec(rid, m); } else openTx(id); break;
     case 'plan': openPlan(id); break;
     case 'new-plan': openPlanEdit(null, b.dataset.kind); break;
