@@ -46,7 +46,7 @@ const DEFAULT_CATS = [
 ];
 
 function baseState() {
-  const s = { version: 1, migrated: 2, trips: [], aliases: {}, customGroups: [], defaultAccount: '', forecast: { occ: null }, theme: { color: '', appName: 'Piggle', kinds: {}, status: {}, palette: 'mar', custom: [] }, rules: { necessidade: 50, desejo: 30, poupanca: 20 }, groups: [], categories: [], recurring: [], transactions: [], plans: [], accounts: [] };
+  const s = { version: 1, migrated: 3, trips: [], aliases: {}, customGroups: [], defaultAccount: '', forecast: { occ: null }, theme: { color: '', appName: 'Piggle', kinds: {}, status: {}, palette: 'mar', custom: [] }, rules: { necessidade: 50, desejo: 30, poupanca: 20 }, groups: [], categories: [], recurring: [], transactions: [], plans: [], accounts: [] };
   for (const [g, cats] of DEFAULT_CATS) {
     const gid = uid(); s.groups.push({ id: gid, name: g });
     for (const [n, k] of cats) s.categories.push({ id: uid(), groupId: gid, name: n, kind: k, budget: null });
@@ -122,6 +122,20 @@ function migrateNames(s) {
   }
   s.migrated = 1;
 }
+const travelGroup = s => s.groups.find(g => g.name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').startsWith('viag'));
+// Cada viagem passa a ser uma categoria dentro do grupo Viagens.
+function migrate3(s) {
+  if ((s.migrated || 0) >= 3) return;
+  let g = travelGroup(s);
+  if (s.trips.length && !g) { g = { id: uid(), name: 'Viagens' }; s.groups.push(g); }
+  for (const t of s.trips) {
+    let c = s.categories.find(x => x.groupId === g.id && x.name.toLowerCase() === t.name.toLowerCase());
+    if (!c) { c = { id: uid(), groupId: g.id, name: t.name, kind: 'desejo', budget: null }; s.categories.push(c); }
+    s.transactions.forEach(x => { if (x.tripId === t.id) { x.categoryId = c.id; x.tripId = ''; } });
+    s.plans.forEach(p => { if (p.tripId === t.id) { p.categoryId = c.id; p.tripId = ''; } });
+  }
+  s.trips = []; s.migrated = 3;
+}
 function migrate2(s) {
   if ((s.migrated || 0) >= 2) return;
   const goOut = s.categories.find(c => c.name === 'Go out'), lazer = s.groups.find(g => g.name === 'Lazer');
@@ -150,6 +164,7 @@ function normalize(s) {
   migrateNames(s); migrate2(s);
   s.forecast = Object.assign({ occ: null }, s.forecast || {});
   s.trips = s.trips || []; s.aliases = s.aliases || {}; s.customGroups = s.customGroups || [];
+  migrate3(s);
   s.version = 1; return s;
 }
 let S = load();
@@ -457,6 +472,15 @@ function vTrips() {
   h += rows.map(r => `<button class="card row" style="padding:14px 16px" data-act="trip" data-id="${r.t.id}"><div class="l"><div><b>${esc(r.t.name)}</b></div><div class="mute">${r.its.length} ${r.its.length === 1 ? 'gasto' : 'gastos'}${r.from ? ` · ${ymShort(r.from.slice(0, 7))}${r.to.slice(0, 7) !== r.from.slice(0, 7) ? ` → ${ymShort(r.to.slice(0, 7))}` : ''}` : ''}</div></div><div class="r">${fmt(r.tot)}</div></button>`).join('') || '<div class="empty">Ainda não tens viagens.</div>';
   return h + `<button class="btn wide" data-act="new-trip">+ Nova viagem</button>`;
 }
+function openCatDetail(id) {
+  const c = cat(id); if (!c) return;
+  const its = S.transactions.filter(t => t.categoryId === id && t.type === 'expense').sort((a, b) => b.date.localeCompare(a.date)), tot = its.reduce((a, x) => a + x.amount, 0);
+  const byMonth = {}; for (const x of its) { const m = x.date.slice(0, 7); byMonth[m] = (byMonth[m] || 0) + x.amount; }
+  openModal({ title: c.name, body: `<div class="gbig">${fmt(tot)}</div><div class="mute">a tua parte${its.some(x => x.split > 1) ? `, de ${fmt(its.reduce((a, x) => a + (x.total ?? x.amount), 0))} no total` : ''}</div>
+    ${Object.keys(byMonth).length > 1 ? `<div class="card"><h3>Por mês</h3>${Object.entries(byMonth).sort().map(([m, v]) => `<div class="kv"><span style="text-transform:capitalize">${ymLabel(m)}</span><b>${fmt(v)}</b></div>`).join('')}</div>` : ''}
+    <div class="card"><h3>Gastos</h3>${its.map(x => `<div class="kv"><span>${dateLabel(x.date)} · ${esc(x.note || c.name)}</span><b>${fmt(x.amount)}</b></div>`).join('') || '<div class="mute">Sem gastos.</div>'}</div>`,
+    extra: `<button type="button" data-m="edit">Editar categoria</button>`, handlers: { edit() { openCat(id); } } });
+}
 function openTrip(id) {
   const t = S.trips.find(x => x.id === id); if (!t) return;
   const its = tripItems(t.id).sort((a, b) => b.date.localeCompare(a.date)), tot = its.reduce((a, x) => a + x.amount, 0);
@@ -508,7 +532,7 @@ function parseLines(text, sepSums) {
 function guessDest(name, m) {
   const n = norm(name), words = n.split(' ');
   const recs = S.recurring.filter(r => r.type === 'expense' && r.start <= m && (!r.end || r.end >= m) && !r.offMonths.includes(+m.slice(5)));
-  const trip = S.trips.find(t => words.some(w => w.length >= 3 && norm(t.name).startsWith(w)));
+  const tg = travelGroup(S), trip = tg && S.categories.find(c => c.groupId === tg.id && words.some(w => w.length >= 3 && norm(c.name).split(' ').some(x => x.startsWith(w))));
   const learned = S.aliases[n] || S.aliases[words[0]];
   if (learned) {
     if (learned.dest.startsWith('rec:') && S.recurring.some(r => 'rec:' + r.id === learned.dest)) return { dest: learned.dest, tripId: learned.tripId || trip?.id || '' };
@@ -516,7 +540,7 @@ function guessDest(name, m) {
   }
   const rec = recs.find(r => { const rn = norm(r.name); return rn === n || words.some(w => w.length >= 3 && rn.split(' ').includes(w)); });
   if (rec && !trip) return { dest: 'rec:' + rec.id, tripId: '' };
-  if (trip) { const v = catByName('Viagens'); if (v) return { dest: 'cat:' + v.id, tripId: trip.id }; }
+  if (trip) return { dest: 'cat:' + trip.id, tripId: '' };
   let c = null;
   for (const w of words) { if (SYN[w] && catByName(SYN[w])) { c = catByName(SYN[w]); break; } }
   if (!c) c = S.categories.find(x => x.kind !== 'receita' && words.some(w => w.length >= 3 && norm(x.name).split(' ').includes(w)));
@@ -561,9 +585,7 @@ function openBulk() {
           <div class="card bulkrow"><label class="bk"><input type="checkbox" name="on${i}" checked><b>${esc(r.name)}</b> <span class="mute">${dateLabel(r.date)}</span></label>
             <div class="f2"><label class="f"><span>Total (€)</span>${moneyIn('v' + i, r.total)}</label><label class="f"><span>Dividir</span><select name="sp${i}">${SPLITS.map(([v, l]) => `<option value="${v}" ${v === split ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
             ${field('Onde fica', destSelect(i, r.dest, r.date.slice(0, 7)))}
-            <div class="tripbox">${field('Viagem', tripSelect(r.tripId).replace('name="tripId"', `name="tr${i}"`).replace('<option value="__new">+ Nova viagem…</option>', ''))}</div>
           </div>`).join('') : '<div class="empty">Não encontrei linhas com valores.</div>';
-        rows.forEach((r, i) => { const s = f.elements['dest' + i], box = s.closest('.bulkrow').querySelector('.tripbox'); const up = () => box.hidden = s.value.startsWith('rec:'); s.addEventListener('change', up); up(); });
       }
     },
     submit(fd) {
@@ -648,8 +670,7 @@ function openPlanEdit(id, kind) {
     ${field('Nome', `<input name="name" value="${esc(d.name)}" data-save-ph="ex.: Fundo de emergência" data-spend-ph="ex.: Viagem à China">`)}
     <div class="f2">${lab('Quanto queres juntar (€)', 'Quanto vai custar (€)', moneyIn('target', d.target))}${lab('Até quando', 'Mês do gasto', monthIn('end', d.end))}</div>
     <div class="only-spend">${field('Categoria onde vais registar os gastos', catSelect('categoryId', d.categoryId, { newOpt: false, none: true }))}
-      ${field('Ou a viagem onde vais juntar os gastos', tripSelect(d.tripId || '').replace('<option value="__new">+ Nova viagem…</option>', ''))}
-      <div class="mute">Assim, o que gastares nessa categoria ou viagem é descontado do valor previsto, sem contar duas vezes.</div>
+      <div class="mute">Para uma viagem, escolhe a categoria dessa viagem (ex.: China). O que gastares nessa categoria é descontado do valor previsto, sem contar duas vezes.</div>
       <div class="sec-h" style="margin-top:14px">Pôr dinheiro de parte (opcional)</div></div>
     <div class="f2">${lab('Começar a juntar em', 'Começar a pôr de parte em', monthIn('start', d.start))}${lab('Já tenho (€)', 'Já tenho de parte (€)', moneyIn('initial', d.initial))}</div>
     <div class="only-save">${field('Rentabilidade anual estimada (%)', `<input name="annualReturn" inputmode="decimal" placeholder="0 se for dinheiro parado" value="${d.annualReturn === '' ? '' : String(d.annualReturn).replace('.', ',')}">`)}</div>`;
@@ -784,11 +805,13 @@ function vSummaries() {
     h += `<div class="card"><h3>Partilhado</h3><div class="kv"><span>${sh.length} gastos divididos</span><b>${fmt0(full)} no total</b></div><div class="kv"><span>A tua parte</span><b>${fmt0(sumOf(sh))}</b></div>
       <div class="mute">${pct(sumOf(sh) / (totExp || 1) * 100)} dos teus gastos são partilhados.</div>${byCatL(sh).slice(0, 6).map(([c, x]) => rowKV(`&nbsp;&nbsp;${esc(catName(c))}`, x, 1)).join('')}</div>`;
   }
-  // Viagens: o que cada viagem custou (no total e neste período)
-  const tripRows = S.trips.map(t => { const all = tripItems(t.id), inP = all.filter(i => ms.includes(i.date.slice(0, 7))); return { t, all: sumOf(all), inP: sumOf(inP), has: inP.length }; })
-    .filter(r => rPeriod === 'sempre' || r.has).sort((a, b) => b.all - a.all);
-  h += `<div class="card"><h3>Viagens</h3>${tripRows.map(r => `<button class="row" data-act="trip" data-id="${r.t.id}"><div class="l"><div>${esc(r.t.name)}</div>${r.inP !== r.all ? `<div class="mute">${fmt0(r.inP)} neste período</div>` : ''}</div><div class="r">${fmt0(r.all)} ›</div></button>`).join('') || '<div class="mute">Nenhuma viagem com gastos neste período.</div>'}
-    <button class="btn wide" data-act="new-trip">+ Nova viagem</button></div>`;
+  // Viagens: cada categoria do grupo Viagens é uma viagem (total desde sempre e neste período)
+  const tg = travelGroup(S);
+  if (tg) {
+    const trips = S.categories.filter(c => c.groupId === tg.id).map(c => { const all = S.transactions.filter(t => t.categoryId === c.id && t.type === 'expense'), inP = all.filter(t => ms.includes(t.date.slice(0, 7))); return { c, all: sumOf(all), inP: sumOf(inP), n: all.length }; }).filter(r => r.n).sort((a, b) => b.all - a.all);
+    h += `<div class="card"><h3>Viagens</h3><div class="mute">Cada categoria do grupo ${esc(tg.name)} é uma viagem. Total de sempre.</div>${trips.map(r => `<button class="row" data-act="catdetail" data-id="${r.c.id}"><div class="l"><div>${esc(r.c.name)}</div>${r.inP && r.inP !== r.all ? `<div class="mute">${fmt0(r.inP)} neste período</div>` : ''}</div><div class="r">${fmt0(r.all)} ›</div></button>`).join('') || '<div class="mute">Ainda sem gastos em viagens.</div>'}
+      <button class="btn wide" data-act="new-cat" data-id="${tg.id}">+ Nova viagem</button></div>`;
+  }
   // 7. Os teus agrupamentos
   h += `<div class="sec-h" style="margin-top:18px">Os teus agrupamentos</div>`;
   h += S.customGroups.map(g => {
@@ -913,7 +936,7 @@ function vSettings() {
     <button class="btn" data-act="example">Carregar exemplo</button><button class="btn danger" data-act="reset">Apagar tudo</button></div>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
   </details>
-  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 29</div>`;
+  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 30</div>`;
 }
 
 /* ---------- Formulários ---------- */
@@ -921,7 +944,7 @@ function openTx(id) {
   const t = id ? S.transactions.find(x => x.id === id) : null;
   const d = t || { type: 'expense', amount: '', categoryId: firstCat('expense'), date: vm === curYM() ? todayStr() : `${vm}-01`, note: '', planId: '', tripId: '', split: lastSplit() };
   const body = typeSeg(d.type) + field('Valor total (€)', moneyIn('amount', t ? (t.total ?? t.amount) : '', true)) + splitSeg(d.split || 1) + field('Categoria', catSelect('categoryId', d.categoryId)) + newCatFields()
-    + accFields(d) + field('Viagem (opcional)', tripSelect(d.tripId)) + `<div class="newtrip" hidden>${field('Nome da nova viagem', '<input name="nt_name" placeholder="ex.: Douro, Budapeste">')}</div>`
+    + accFields(d)
     + `<div class="f2">${field('Data', dateIn('date', d.date))}${field('Nota', `<input name="note" value="${esc(d.note)}" placeholder="opcional">`)}</div>`
     + (S.plans.length ? field('Associar a um goal (opcional)', `<select name="planId"><option value="">— nenhum —</option>${S.plans.map(p => `<option value="${p.id}" ${p.id === d.planId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>`) : '');
   const f = openModal({
@@ -932,7 +955,7 @@ function openTx(id) {
       const amount = num(fd.amount);
       if (amount <= 0) { alert('Indica um valor maior que zero.'); return false; }
       if (!fd.date) { alert('Indica a data.'); return false; }
-      const tripId = resolveTrip(fd); if (tripId === null) return false;
+      const tripId = '';
       const categoryId = resolveCat(fd); if (!categoryId) return false;
       const split = +fd.split || 1;
       const o = { type: fd.type, total: r2(amount), split, amount: r2(amount / split), categoryId, date: fd.date, note: (fd.note || '').trim(), planId: fd.planId || '', tripId, ...accPick({ ...fd, categoryId }) };
@@ -940,7 +963,7 @@ function openTx(id) {
       vm = fd.date.slice(0, 7); commit();
     }
   });
-  wireNewCat(f); wireTypeCat(f); wireSplit(f); wireTrip(f); wireAcc(f);
+  wireNewCat(f); wireTypeCat(f); wireSplit(f); wireAcc(f);
   if (!t) setTimeout(() => f.elements.amount.focus(), 60);
 }
 
@@ -1281,6 +1304,7 @@ document.addEventListener('click', e => {
     case 'new-cgroup': openCGroup(); break;
     case 'edit-cgroup': openCGroup(id); break;
     case 'trip': openTrip(id); break;
+    case 'catdetail': openCatDetail(id); break;
     case 'new-trip': { const n = prompt('Nome da viagem (ex.: Douro, Budapeste)'); if (n && n.trim()) { S.trips.push({ id: uid(), name: n.trim() }); commit(); } break; }
     case 'setfy': fy = +b.value; render(); break;
     case 'yprev': fy--; render(); break;
