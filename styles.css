@@ -150,3 +150,5 @@ details.card[open] summary::after{transform:rotate(-90deg)}
 .mpills.one{position:relative;display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;padding:6px 6px 4px}
 .mpills.one::-webkit-scrollbar{display:none}
 .mpills.one button{flex:0 0 46px}
+.yseg{display:flex;align-items:center;gap:4px;margin:8px 0}
+.yseg>button{background:none;border:0;font-size:26px;width:34px;height:40px;color:var(--pri);cursor:pointer}

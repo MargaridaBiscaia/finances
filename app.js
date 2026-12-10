@@ -29,7 +29,7 @@ const OLD_DEFAULTS = ['#2563eb', '#d97706', '#0f766e', '#15803d', '#c2410c', '#b
 const STATUS_LABELS = { pos: 'Positivo', neg: 'Negativo', warn: 'Aviso' };
 const KINDS_PL = { necessidade: 'Essenciais', desejo: 'Extras', poupanca: 'Poupança' };
 const FREQ = { 1: 'Mensal', 2: 'Bimestral', 3: 'Trimestral', 6: 'Semestral', 12: 'Anual' };
-const ACC = { ordem: 'Conta à ordem', poupanca: 'Poupança', investimento: 'Investimento' };
+const ACC = { ordem: 'Conta à ordem', cartao: 'Cartão refeição', poupanca: 'Poupança', investimento: 'Investimento' };
 
 /* ---------- Estado ---------- */
 const DEFAULT_CATS = [
@@ -46,7 +46,7 @@ const DEFAULT_CATS = [
 ];
 
 function baseState() {
-  const s = { version: 1, migrated: 2, trips: [], aliases: {}, forecast: { occ: null }, theme: { color: '', appName: 'Piggle', kinds: {}, status: {}, palette: 'mar', custom: [] }, rules: { necessidade: 50, desejo: 30, poupanca: 20 }, groups: [], categories: [], recurring: [], transactions: [], plans: [], accounts: [] };
+  const s = { version: 1, migrated: 2, trips: [], aliases: {}, defaultAccount: '', forecast: { occ: null }, theme: { color: '', appName: 'Piggle', kinds: {}, status: {}, palette: 'mar', custom: [] }, rules: { necessidade: 50, desejo: 30, poupanca: 20 }, groups: [], categories: [], recurring: [], transactions: [], plans: [], accounts: [] };
   for (const [g, cats] of DEFAULT_CATS) {
     const gid = uid(); s.groups.push({ id: gid, name: g });
     for (const [n, k] of cats) s.categories.push({ id: uid(), groupId: gid, name: n, kind: k, budget: null });
@@ -175,7 +175,7 @@ function monthItems(m) {
     const d = diffM(r.start, m);
     if (d < 0 || (r.end && diffM(m, r.end) < 0) || d % (r.freq || 1) || r.skips.includes(m) || r.offMonths.includes(+m.slice(5))) continue;
     const real = r.actuals[m], pending = r.variable && real == null;
-    out.push({ id: `r:${r.id}:${m}`, rid: r.id, date: `${m}-${pad(Math.min(r.day || 1, 28))}`, type: r.type, amount: r2((pending ? estimate(r, m) : (real ?? r.amount)) / (r.split || 1)), split: r.split || 1, categoryId: r.categoryId, note: r.name, src: 'r', pending, future: diffM(curYM(), m) > 0 });
+    out.push({ id: `r:${r.id}:${m}`, rid: r.id, date: `${m}-${pad(Math.min(r.day || 1, 28))}`, type: r.type, amount: r2((pending ? estimate(r, m) : (real ?? r.amount)) / (r.split || 1)), split: r.split || 1, categoryId: r.categoryId, note: r.name, accountId: r.accountId || '', toAccountId: r.toAccountId || '', src: 'r', pending, future: diffM(curYM(), m) > 0 });
   }
   return out.sort((a, b) => b.date.localeCompare(a.date) || (a.src === 'r') - (b.src === 'r'));
 }
@@ -262,9 +262,26 @@ function planCalc(p) {
   return { saved, total, left, monthly, pace, projected, started, spent, status, cls, fv, progress: p.target ? Math.min(1, saved / p.target) : 0 };
 }
 
-const accValue = (a, upto) => { let v = 0, d = ''; for (const s of a.snapshots) if ((!upto || s.date <= upto) && s.date >= d) { v = s.value; d = s.date; } return v; };
+// Conta predefinida para movimentos sem conta escolhida.
+const defAcc = () => (S.accounts.find(a => a.id === S.defaultAccount) || S.accounts.find(a => a.kind === 'ordem') || S.accounts[0])?.id || '';
+const firstYM = () => [...S.transactions.map(t => t.date.slice(0, 7)), ...S.recurring.map(r => r.start)].sort()[0] || curYM();
+// Entradas e saídas de uma conta com data em ]from, to].
+function accFlows(a, from, to, fromAt = 0) {
+  const def = defAcc(); let v = 0, inv = 0;
+  for (let m = from ? from.slice(0, 7) : firstYM(); diffM(m, to.slice(0, 7)) >= 0; m = addM(m, 1))
+    for (const it of monthItems(m)) {
+      if (it.date > to || (from && it.date < from) || (from && it.date === from && !(fromAt && it.at > fromAt))) continue;
+      const acc = it.accountId || def;
+      if (it.type === 'income') { if (acc === a.id) v += it.amount; continue; }
+      if (acc === a.id) v -= it.amount;
+      if (it.toAccountId === a.id) { v += it.amount; inv += it.amount; }
+    }
+  return { v, inv };
+}
+// Saldo = último valor registado à mão + movimentos desde essa data.
+const accValue = (a, upto) => { const lim = upto && upto < todayStr() ? upto : todayStr(); let v = 0, d = '', at = 0; for (const s of a.snapshots) if (s.date <= lim && s.date >= d) { v = s.value; d = s.date; at = s.at || 0; } return r2(v + accFlows(a, d, lim, at).v); };
 const accLastDate = a => a.snapshots.reduce((d, s) => s.date > d ? s.date : d, '');
-const accInvested = (a, upto) => a.contributions.filter(c => !upto || c.date <= upto).reduce((x, c) => x + c.amount, 0);
+const accInvested = (a, upto) => { const lim = upto && upto < todayStr() ? upto : todayStr(); return a.contributions.filter(c => c.date <= lim).reduce((x, c) => x + c.amount, 0) + accFlows(a, '', lim).inv; };
 const netWorth = upto => S.accounts.reduce((x, a) => x + accValue(a, upto), 0);
 
 /* ---------- Componentes ---------- */
@@ -345,6 +362,20 @@ function resolveTrip(fd) {
   const n = (fd.nt_name || '').trim(); if (!n) { alert('Escreve o nome da viagem.'); return null; }
   const t = { id: uid(), name: n }; S.trips.push(t); return t.id;
 }
+function accSelect(name, sel, optional = false) {
+  return `<select name="${name}">${optional ? '<option value="">— nenhuma —</option>' : ''}${S.accounts.map(a => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select>`;
+}
+const accFields = d => S.accounts.length ? `<div class="f2 accrow">${field('<span class="accl">Conta</span>', accSelect('accountId', d.accountId || defAcc()))}<div class="tobox">${field('Para a conta', accSelect('toAccountId', d.toAccountId || '', true))}</div></div>` : '';
+function wireAcc(f) {
+  if (!f.elements.accountId) return;
+  const up = () => {
+    const inc = f.elements.type?.value === 'income', c = cat(f.elements.categoryId?.value);
+    f.querySelector('.accl').textContent = inc ? 'Entra na conta' : 'Sai da conta';
+    f.querySelector('.tobox').hidden = inc || !(c && c.kind === 'poupanca');
+  };
+  f.addEventListener('change', up); up();
+}
+const accPick = (fd) => ({ accountId: fd.accountId || '', toAccountId: fd.type !== 'income' && cat(fd.categoryId)?.kind === 'poupanca' ? (fd.toAccountId || '') : '' });
 const typeSeg = sel => `<div class="seg">${['expense', 'income'].map(v => `<label><input type="radio" name="type" value="${v}" ${sel === v ? 'checked' : ''}><span>${v === 'expense' ? 'Despesa' : 'Ganho'}</span></label>`).join('')}</div>`;
 const moneyIn = (name, v, big = false) => `<input name="${name}" inputmode="decimal" autocomplete="off" ${big ? 'class="big"' : ''} placeholder="0,00" value="${v === '' || v == null ? '' : String(v).replace('.', ',')}">`;
 
@@ -501,6 +532,7 @@ function openBulk() {
     ${field('Lista', '<textarea name="text" rows="8" placeholder="continente 78+14+45\ngas 54,27\nvodafone 44,48"></textarea>')}
     <div class="f2">${field('Data dos movimentos', dateIn('date', defDate))}<label class="f"><span>Somas (63+75)</span><select name="sep"><option value="1">Um movimento por valor</option><option value="0">Juntar num só</option></select></label></div>
     ${splitSeg(lastSplit())}
+    ${S.accounts.length ? field('Conta de onde sai o dinheiro', accSelect('bulkAcc', defAcc())) : ''}
     <button type="button" class="btn pri wide" data-m="read">Ler lista</button>
     <div id="bulkPrev"></div>`;
   let rows = [];
@@ -536,7 +568,7 @@ function openBulk() {
           const rec = S.recurring.find(x => 'rec:' + x.id === dest), m = r.date.slice(0, 7);
           rec.actuals[m] = r2(total / split * (rec.split || 1)); rec.skips = rec.skips.filter(x => x !== m); nRec++;
         } else {
-          S.transactions.push({ id: uid(), type: 'expense', total, split, amount: r2(total / split), categoryId: dest.slice(4), date: r.date, note: r.name.charAt(0).toUpperCase() + r.name.slice(1), planId: '', tripId }); nTx++;
+          S.transactions.push({ id: uid(), type: 'expense', accountId: fd.bulkAcc || '', toAccountId: '', total, split, amount: r2(total / split), categoryId: dest.slice(4), date: r.date, note: r.name.charAt(0).toUpperCase() + r.name.slice(1), planId: '', tripId }); nTx++;
         }
         const key = norm(r.name);
         S.aliases[key] = { dest, tripId };
@@ -682,7 +714,8 @@ function vAnnual() {
   const yf = yearForecast(fy), oa = occAverage(), cur = curYM();
   const noPlan = yf.poupado + yf.planned;
   const cy = +cur.slice(0, 4);
-  let h = `<div class="seg">${[...new Set([cy - 1, cy, cy + 1, fy])].sort((x, z) => x - z).map(y => `<label><input type="radio" name="fyear" value="${y}" ${fy === y ? 'checked' : ''} data-act="setfy"><span>${y}</span></label>`).join('')}</div>
+  const yrs = fy === cy ? [cy - 1, cy, cy + 1] : fy < cy ? [fy, fy + 1, fy + 2] : [fy - 2, fy - 1, fy].map(x => x < cy - 1 ? x : x);
+  let h = `<div class="yseg"><button data-act="yprev" aria-label="Ano anterior">‹</button><div class="seg" style="margin:0;flex:1">${[...new Set(yrs)].map(y => `<label><input type="radio" name="fyear" value="${y}" ${fy === y ? 'checked' : ''} data-act="setfy"><span>${y}</span></label>`).join('')}</div><button data-act="ynext" aria-label="Ano seguinte">›</button></div>
   <div class="card hero"><h3>Poupança prevista em ${fy}</h3><div class="big ${yf.poupado >= 0 ? 'pos' : 'neg'}">${fmt0(yf.poupado)}</div>
     <div class="mute">${yf.income ? `${pct(yf.poupado / yf.income * 100)} do que vais ganhar` : ''}${yf.planned ? ` · sem os gastos planeados seriam ${fmt0(noPlan)}` : ''}</div>
     <div class="grid2"><div class="stat"><small>Ganho previsto</small><b>${fmt0(yf.income)}</b></div><div class="stat"><small>Gastos previstos</small><b>${fmt0(yf.gastos)}</b></div>
@@ -758,7 +791,7 @@ function vSettings() {
     <button class="btn" data-act="example">Carregar exemplo</button><button class="btn danger" data-act="reset">Apagar tudo</button></div>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
   </details>
-  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 22</div>`;
+  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 23</div>`;
 }
 
 /* ---------- Formulários ---------- */
@@ -766,7 +799,7 @@ function openTx(id) {
   const t = id ? S.transactions.find(x => x.id === id) : null;
   const d = t || { type: 'expense', amount: '', categoryId: firstCat('expense'), date: vm === curYM() ? todayStr() : `${vm}-01`, note: '', planId: '', tripId: '', split: lastSplit() };
   const body = typeSeg(d.type) + field('Valor total (€)', moneyIn('amount', t ? (t.total ?? t.amount) : '', true)) + splitSeg(d.split || 1) + field('Categoria', catSelect('categoryId', d.categoryId)) + newCatFields()
-    + field('Viagem (opcional)', tripSelect(d.tripId)) + `<div class="newtrip" hidden>${field('Nome da nova viagem', '<input name="nt_name" placeholder="ex.: Douro, Budapeste">')}</div>`
+    + accFields(d) + field('Viagem (opcional)', tripSelect(d.tripId)) + `<div class="newtrip" hidden>${field('Nome da nova viagem', '<input name="nt_name" placeholder="ex.: Douro, Budapeste">')}</div>`
     + `<div class="f2">${field('Data', dateIn('date', d.date))}${field('Nota', `<input name="note" value="${esc(d.note)}" placeholder="opcional">`)}</div>`
     + (S.plans.length ? field('Associar a um goal (opcional)', `<select name="planId"><option value="">— nenhum —</option>${S.plans.map(p => `<option value="${p.id}" ${p.id === d.planId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>`) : '');
   const f = openModal({
@@ -780,12 +813,12 @@ function openTx(id) {
       const tripId = resolveTrip(fd); if (tripId === null) return false;
       const categoryId = resolveCat(fd); if (!categoryId) return false;
       const split = +fd.split || 1;
-      const o = { type: fd.type, total: r2(amount), split, amount: r2(amount / split), categoryId, date: fd.date, note: (fd.note || '').trim(), planId: fd.planId || '', tripId };
-      if (t) Object.assign(t, o); else S.transactions.push({ id: uid(), ...o });
+      const o = { type: fd.type, total: r2(amount), split, amount: r2(amount / split), categoryId, date: fd.date, note: (fd.note || '').trim(), planId: fd.planId || '', tripId, ...accPick({ ...fd, categoryId }) };
+      if (t) Object.assign(t, o); else S.transactions.push({ id: uid(), at: Date.now(), ...o });
       vm = fd.date.slice(0, 7); commit();
     }
   });
-  wireNewCat(f); wireTypeCat(f); wireSplit(f); wireTrip(f);
+  wireNewCat(f); wireTypeCat(f); wireSplit(f); wireTrip(f); wireAcc(f);
   if (!t) setTimeout(() => f.elements.amount.focus(), 60);
 }
 
@@ -798,7 +831,7 @@ function openRec(id, month) {
     + field('Valor total (€) — no caso de variar, é a estimativa inicial', moneyIn('amount', d.amount)) + splitSeg(d.split || 1)
     + field('Categoria', catSelect('categoryId', d.categoryId)) + newCatFields()
     + `<div class="f2">${field('Frequência', `<select name="freq">${Object.entries(FREQ).map(([k, v]) => `<option value="${k}" ${+k === d.freq ? 'selected' : ''}>${v}</option>`).join('')}</select>`)}${field('Dia do mês', `<input name="day" inputmode="numeric" value="${d.day}">`)}</div>`
-    + `<div class="f2">${field('Começa em', monthIn('start', d.start))}${field('Termina em (opcional)', monthIn('end', d.end || '', true))}</div>`
+    + accFields(d) + `<div class="f2">${field('Começa em', monthIn('start', d.start))}${field('Termina em (opcional)', monthIn('end', d.end || '', true))}</div>`
     + `<div class="f"><span>Meses em que não há (todos os anos)</span><div class="offm">${MESES.map((n, k) => `<label><input type="checkbox" name="off" value="${k + 1}" ${(d.offMonths || []).includes(k + 1) ? 'checked' : ''}><span>${n.slice(0, 3)}</span></label>`).join('')}</div><div class="mute">Ex.: propinas que não se pagam no verão.</div></div>`
     + (r && r.skips.length ? `<div class="mute">Meses saltados: ${r.skips.map(ymShort).join(', ')} <button type="button" class="btn small" data-m="unskip">Repor</button></div>` : '');
   const f = openModal({
@@ -816,11 +849,12 @@ function openRec(id, month) {
       if (!fd.start) { alert('Indica o mês de início.'); return false; }
       if (fd.end && diffM(fd.start, fd.end) < 0) { alert('O fim tem de ser depois do início.'); return false; }
       const categoryId = resolveCat(fd); if (!categoryId) return false;
-      const o = { split: +fd.split || 1, offMonths: [...f.querySelectorAll('input[name=off]:checked')].map(x => +x.value), name: fd.name.trim(), type: fd.type, amount: r2(amount), categoryId, freq: +fd.freq, day: Math.min(31, Math.max(1, Math.round(num(fd.day)) || 1)), start: fd.start, end: fd.end || null, variable: fd.variable === '1' };
+      const o = { ...accPick({ ...fd, categoryId: fd.categoryId }), split: +fd.split || 1, offMonths: [...f.querySelectorAll('input[name=off]:checked')].map(x => +x.value), name: fd.name.trim(), type: fd.type, amount: r2(amount), categoryId, freq: +fd.freq, day: Math.min(31, Math.max(1, Math.round(num(fd.day)) || 1)), start: fd.start, end: fd.end || null, variable: fd.variable === '1' };
       if (r) Object.assign(r, o); else S.recurring.push({ id: uid(), skips: [], actuals: {}, ...o });
       commit();
     }
   });
+  wireAcc(f);
   wireSplit(f);
   wireNewCat(f); wireTypeCat(f);
 }
@@ -852,6 +886,7 @@ function openAccEdit(id) {
   const d = a || { name: '', kind: 'investimento' };
   const body = field('Nome', `<input name="name" value="${esc(d.name)}" placeholder="ex.: Trade Republic">`)
     + field('Tipo', `<select name="kind">${Object.entries(ACC).map(([k, v]) => `<option value="${k}" ${k === d.kind ? 'selected' : ''}>${v}</option>`).join('')}</select>`)
+    + `<label class="bk" style="margin:10px 0"><input type="checkbox" name="isDef" value="1" ${a && defAcc() === a.id ? 'checked' : ''}><span>Conta predefinida para movimentos</span></label>`
     + (a ? '' : `<div class="f2">${field('Valor atual (€)', moneyIn('value', ''))}${field('Total já investido (€)', moneyIn('invested', ''))}</div><div class="mute">O total investido só interessa para contas de investimento (para calcular o ganho).</div>`);
   openModal({
     title: a ? 'Editar conta' : 'Nova conta', body,
@@ -860,11 +895,12 @@ function openAccEdit(id) {
     submit(fd) {
       if (!fd.name.trim()) { alert('Dá um nome à conta.'); return false; }
       if (a) Object.assign(a, { name: fd.name.trim(), kind: fd.kind });
+      if (fd.isDef) S.defaultAccount = a ? a.id : '__new'; else if (a && S.defaultAccount === a.id) S.defaultAccount = '';
       else {
         const n = { id: uid(), name: fd.name.trim(), kind: fd.kind, snapshots: [], contributions: [] };
         if (fd.value !== '') n.snapshots.push({ id: uid(), date: todayStr(), value: r2(num(fd.value)) });
         if (num(fd.invested)) n.contributions.push({ id: uid(), date: todayStr(), amount: r2(num(fd.invested)) });
-        S.accounts.push(n);
+        S.accounts.push(n); if (S.defaultAccount === '__new') S.defaultAccount = n.id;
       }
       commit();
     }
@@ -875,7 +911,10 @@ function openAcc(id) {
   const a = S.accounts.find(x => x.id === id); if (!a) return;
   const v = accValue(a), i = accInvested(a), isInv = a.kind === 'investimento';
   const hist = [...a.snapshots.map(s => ({ ...s, k: 's' })), ...a.contributions.map(c => ({ ...c, k: 'c' }))].sort((x, y) => y.date.localeCompare(x.date));
-  const body = `<div class="kv"><span>Valor atual</span><b>${fmt(v)}</b></div>
+  const last = accLastDate(a), mv = [];
+  for (let m = curYM(), k = 0; k < 3; k++, m = addM(m, -1)) for (const it of monthItems(m)) if (it.date <= todayStr() && ((it.accountId || defAcc()) === a.id || it.toAccountId === a.id)) mv.push(it);
+  const body = `<div class="kv"><span>Saldo estimado</span><b>${fmt(v)}</b></div>
+    <div class="mute">${last ? `Último valor que registaste: ${fmt(a.snapshots.find(x => x.date === last).value)} a ${dateLabel(last)}. O saldo soma os movimentos desde essa data.` : 'Ainda não registaste o saldo desta conta. Escreve o valor de hoje em "Atualizar" e, a partir daí, a app vai somando os movimentos.'}${defAcc() === a.id ? ' <b>Conta predefinida.</b>' : ''}</div>
     ${isInv ? `<div class="kv"><span>Total investido</span><b>${fmt(i)}</b></div><div class="kv"><span>Ganho</span><b class="${v - i >= 0 ? 'pos' : 'neg'}">${fmt(v - i)}${i ? ` (${((v - i) / i * 100).toFixed(1).replace('.', ',')}%)` : ''}</b></div>` : ''}
     <div class="card"><h3>Atualizar</h3>
       <div class="f2">${field('Valor de hoje (€)', moneyIn('s_value', ''))}${field('Data', dateIn('s_date', todayStr()))}</div>
@@ -883,12 +922,13 @@ function openAcc(id) {
       ${isInv ? `<div class="f2" style="margin-top:10px">${field('Dinheiro que meti (€)', moneyIn('c_amount', ''))}${field('Data', dateIn('c_date', todayStr()))}</div>
       <button type="button" class="btn wide" data-m="contrib">+ Registar investimento</button>` : ''}
     </div>
-    <div class="card"><h3>Histórico</h3>${hist.map(x => `<div class="kv"><span>${dateLabel(x.date)} ${x.date.slice(0, 4)} · ${x.k === 's' ? 'valor' : 'investido'}</span><span><b style="color:var(--ink)">${fmt(x.k === 's' ? x.value : x.amount)}</b> <button type="button" class="btn small danger" data-m="rm" data-id="${x.id}" data-k="${x.k}">✕</button></span></div>`).join('') || '<div class="mute">Sem registos.</div>'}</div>`;
+    ${mv.length ? `<div class="card"><h3>Movimentos recentes</h3>${mv.sort((x, y) => y.date.localeCompare(x.date)).slice(0, 15).map(it => `<div class="kv"><span>${dateLabel(it.date)} · ${esc(it.note || catName(it.categoryId))}</span><b class="${it.type === 'income' || it.toAccountId === a.id ? 'pos' : ''}">${it.type === 'income' || it.toAccountId === a.id ? '+' : '−'}${fmt(it.amount)}</b></div>`).join('')}</div>` : ''}
+    <div class="card"><h3>Valores registados</h3>${hist.map(x => `<div class="kv"><span>${dateLabel(x.date)} ${x.date.slice(0, 4)} · ${x.k === 's' ? 'valor' : 'investido'}</span><span><b style="color:var(--ink)">${fmt(x.k === 's' ? x.value : x.amount)}</b> <button type="button" class="btn small danger" data-m="rm" data-id="${x.id}" data-k="${x.k}">✕</button></span></div>`).join('') || '<div class="mute">Sem registos.</div>'}</div>`;
   openModal({
     title: a.name, body, extra: '<button type="button" data-m="edit">Editar conta</button>',
     handlers: {
       edit() { openAccEdit(a.id); },
-      snap(b, f) { if (f.elements.s_value.value.trim() === '') { alert('Indica o valor.'); return; } a.snapshots.push({ id: uid(), date: f.elements.s_date.value || todayStr(), value: r2(num(f.elements.s_value.value)) }); save(); render(); openAcc(a.id); },
+      snap(b, f) { if (f.elements.s_value.value.trim() === '') { alert('Indica o valor.'); return; } a.snapshots.push({ id: uid(), at: Date.now(), date: f.elements.s_date.value || todayStr(), value: r2(num(f.elements.s_value.value)) }); save(); render(); openAcc(a.id); },
       contrib(b, f) { const x = num(f.elements.c_amount.value); if (!x) { alert('Indica o valor.'); return; } a.contributions.push({ id: uid(), date: f.elements.c_date.value || todayStr(), amount: r2(x) }); save(); render(); openAcc(a.id); },
       rm(b) { const k = b.dataset.k === 's' ? 'snapshots' : 'contributions'; a[k] = a[k].filter(x => x.id !== b.dataset.id); save(); render(); openAcc(a.id); }
     }
@@ -970,14 +1010,19 @@ function mergeData(d) {
     if (!t) { t = { id: uid(), name }; S.trips.push(t); n.trips++; }
     return t.id;
   };
+  let nAcc = 0, nUpd = 0;
+  for (const a of d.accounts || []) if (!S.accounts.some(x => x.name.toLowerCase() === a.name.toLowerCase())) { S.accounts.push({ id: uid(), name: a.name, kind: a.kind || 'ordem', snapshots: [], contributions: [] }); nAcc++; }
+  const accFor = name => name ? (S.accounts.find(x => x.name.toLowerCase() === name.toLowerCase())?.id || '') : '';
+  if (d.defaultAccountName) S.defaultAccount = accFor(d.defaultAccountName) || S.defaultAccount;
+  for (const u of d.recurringUpdates || []) { const r = S.recurring.find(x => x.id === u.id); if (r) { const { accountName, ...set } = u.set; Object.assign(r, set); if (accountName) r.accountId = accFor(accountName); nUpd++; } }
   const txs = (d.transactions || []).filter(t => !S.transactions.some(x => x.id === t.id));
   const recs = (d.recurring || []).filter(r => !S.recurring.some(x => x.id === r.id));
-  if (!txs.length && !recs.length) { alert('Estes dados já estavam na app. Nada a acrescentar.'); return; }
-  if (!confirm(`Juntar ${txs.length} movimentos e ${recs.length} fixos aos teus dados? Nada é apagado.`)) return;
-  for (const t of txs) { const { cat: ref, trip, ...rest } = t; S.transactions.push({ planId: '', note: '', ...rest, categoryId: catFor(ref), tripId: tripFor(trip) }); n.tx++; }
-  for (const r of recs) { const { cat: ref, ...rest } = r; S.recurring.push({ skips: [], actuals: {}, offMonths: [], freq: 1, split: 1, ...rest, categoryId: catFor(ref) }); n.rec++; }
+  if (!txs.length && !recs.length && !nAcc && !nUpd) { alert('Estes dados já estavam na app. Nada a acrescentar.'); return; }
+  if (!confirm(`Juntar ${txs.length} movimentos, ${recs.length} fixos${nAcc ? ` e ${nAcc} contas` : ''}${nUpd ? `, e atualizar ${nUpd} fixos` : ''}? Nada é apagado.`)) { S = load(); return; }
+  for (const t of txs) { const { cat: ref, trip, accountName, ...rest } = t; S.transactions.push({ planId: '', note: '', ...rest, categoryId: catFor(ref), tripId: tripFor(trip), accountId: accFor(accountName) }); n.tx++; }
+  for (const r of recs) { const { cat: ref, accountName, ...rest } = r; S.recurring.push({ skips: [], actuals: {}, offMonths: [], freq: 1, split: 1, ...rest, categoryId: catFor(ref), accountId: accFor(accountName) }); n.rec++; }
   commit();
-  alert(`Juntado: ${n.tx} movimentos, ${n.rec} fixos${n.trips ? `, ${n.trips} viagens novas` : ''}${n.cats ? `, ${n.cats} categorias novas` : ''}.`);
+  alert(`Juntado: ${n.tx} movimentos, ${n.rec} fixos${nAcc ? `, ${nAcc} contas` : ''}${nUpd ? `, ${nUpd} fixos atualizados` : ''}${n.trips ? `, ${n.trips} viagens novas` : ''}${n.cats ? `, ${n.cats} categorias novas` : ''}.`);
 }
 function importData(file) {
   const rd = new FileReader();
