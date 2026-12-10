@@ -269,7 +269,12 @@ const netWorth = upto => S.accounts.reduce((x, a) => x + accValue(a, upto), 0);
 /* ---------- Componentes ---------- */
 const field = (label, inner) => `<label class="f"><span>${label}</span>${inner}</label>`;
 const bar = (v, max, cls = '') => `<div class="bar ${cls}${max > 0 && v > max && cls !== 'pou' ? ' over' : ''}"><i style="width:${max > 0 ? Math.min(100, v / max * 100) : 0}%"></i></div>`;
-const msw = () => `<div class="msw"><button data-act="mprev" aria-label="Mês anterior">‹</button><span>${ymLabel(vm)}${diffM(curYM(), vm) > 0 ? '<span class="tag fut">previsão</span>' : ''}</span><button data-act="mnext" aria-label="Mês seguinte">›</button></div>`;
+// Seletor de mês: setas mudam o ano; os meses ficam em bolinhas para saltar diretamente.
+const msw = () => {
+  const [y, m] = ymParts(vm), cur = curYM();
+  return `<div class="msw2"><div class="yrow"><button data-act="yprevm" aria-label="Ano anterior">‹</button><span>${y}${diffM(cur, vm) > 0 ? '<span class="tag fut">previsão</span>' : ''}</span><button data-act="ynextm" aria-label="Ano seguinte">›</button></div>
+    <div class="mpills">${MESES.map((n, i) => { const ym = `${y}-${pad(i + 1)}`; return `<button data-act="setm" data-m="${ym}" class="${ym === vm ? 'on' : ''} ${ym === cur ? 'now' : ''} ${diffM(cur, ym) > 0 ? 'futm' : ''}">${n.slice(0, 3)}</button>`; }).join('')}</div></div>`;
+};
 const amt = (it) => `<span class="${it.type === 'income' ? 'pos' : ''}">${it.type === 'income' ? '+' : '−'}${fmt(it.amount)}</span>`;
 
 function catSelect(name, sel, { newOpt = true, none = false } = {}) {
@@ -850,6 +855,9 @@ document.addEventListener('click', e => {
   switch (b.dataset.act) {
     case 'tab': view = b.dataset.v; if (b.dataset.open) openSection = b.dataset.open; render(); window.scrollTo(0, 0); break;
     case 'mprev': vm = addM(vm, -1); render(); break;
+    case 'yprevm': vm = addM(vm, -12); render(); break;
+    case 'ynextm': vm = addM(vm, 12); render(); break;
+    case 'setm': vm = b.dataset.m; render(); break;
     case 'mnext': vm = addM(vm, 1); render(); break;
     case 'wmode': wealthMode = b.value; render(); break;
     case 'yprev': fy--; render(); break;
