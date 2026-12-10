@@ -799,7 +799,7 @@ function vSettings() {
     <button class="btn" data-act="example">Carregar exemplo</button><button class="btn danger" data-act="reset">Apagar tudo</button></div>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
   </details>
-  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 24</div>`;
+  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 25</div>`;
 }
 
 /* ---------- Formulários ---------- */
@@ -911,8 +911,8 @@ function openAccEdit(id) {
     + `<div class="f2">${field('Juros: taxa anual (%)', `<input name="rate" inputmode="decimal" placeholder="ex.: 2,5" value="${d.rate ? String(d.rate).replace('.', ',') : ''}">`)}${field('Retenção de IRS (%)', `<input name="tax" inputmode="decimal" value="${String(d.tax ?? 28).replace('.', ',')}">`)}</div>
       <div class="mute">Se a conta paga juros, a app cria um ganho mensal "Juros" nesta conta, estimado pelo saldo × taxa / 12, já sem a retenção. No fim de cada mês confirmas o valor real.</div>`
     + `<label class="bk" style="margin:10px 0"><input type="checkbox" name="isDef" value="1" ${a && defAcc() === a.id ? 'checked' : ''}><span>Conta predefinida para movimentos</span></label>`
-    + (a ? '' : `<div class="f2">${field('Valor atual (€)', moneyIn('value', ''))}${field('Total já investido (€)', moneyIn('invested', ''))}</div><div class="mute">O total investido só interessa para contas de investimento (para calcular o ganho).</div>`);
-  openModal({
+    + (a ? '' : `<div class="f2">${field('Saldo de hoje (€)', moneyIn('value', ''))}<div class="only-inv">${field('Total que já lá meteste (€)', moneyIn('invested', ''))}</div></div><div class="mute only-inv">Para contas de investimento: quanto meteste ao todo, para a app calcular se estás a ganhar ou a perder.</div>`);
+  const f2 = openModal({
     title: a ? 'Editar conta' : 'Nova conta', body,
     extra: a ? '<button type="button" class="danger" data-m="del">Apagar</button>' : '',
     handlers: { del() { if (confirm('Apagar esta conta e o seu histórico?')) { S.accounts = S.accounts.filter(x => x !== a); closeModal(); commit(); } } },
@@ -932,6 +932,8 @@ function openAccEdit(id) {
       commit();
     }
   });
+  const syncKind = () => f2.querySelectorAll('.only-inv').forEach(e => e.hidden = f2.elements.kind.value !== 'investimento');
+  f2.elements.kind.addEventListener('change', syncKind); syncKind();
 }
 
 function openAcc(id) {
