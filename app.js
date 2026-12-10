@@ -448,11 +448,11 @@ function vHome() {
 let movMode = 'mes';
 function vMov() {
   const seg = `<div class="seg">${[['mes', 'Por mês'], ['trips', 'Viagens']].map(([v, l]) => `<label><input type="radio" name="mmode" value="${v}" ${movMode === v ? 'checked' : ''} data-act="mmode"><span>${l}</span></label>`).join('')}</div>`;
-  return seg + (movMode === 'trips' ? vTrips() : vMovMonth());
+  return vMovMonth();
 }
 const tripItems = id => S.transactions.filter(t => t.tripId === id && t.type === 'expense');
 function vTrips() {
-  let h = `<div class="mute" style="margin:0 4px 6px">Uma viagem junta gastos de várias categorias e meses (voos, alojamento, jantares…). Ao registar um gasto, escolhe a viagem no campo "Viagem".</div>`;
+  let h = `<div class="mute" style="margin:0 4px 6px">Uma viagem junta gastos de várias categorias e meses.</div>`;
   const rows = S.trips.map(t => { const its = tripItems(t.id); const tot = its.reduce((a, x) => a + x.amount, 0); const ds = its.map(x => x.date).sort(); return { t, its, tot, from: ds[0], to: ds.at(-1) }; }).sort((a, b) => (b.to || '').localeCompare(a.to || ''));
   h += rows.map(r => `<button class="card row" style="padding:14px 16px" data-act="trip" data-id="${r.t.id}"><div class="l"><div><b>${esc(r.t.name)}</b></div><div class="mute">${r.its.length} ${r.its.length === 1 ? 'gasto' : 'gastos'}${r.from ? ` · ${ymShort(r.from.slice(0, 7))}${r.to.slice(0, 7) !== r.from.slice(0, 7) ? ` → ${ymShort(r.to.slice(0, 7))}` : ''}` : ''}</div></div><div class="r">${fmt(r.tot)}</div></button>`).join('') || '<div class="empty">Ainda não tens viagens.</div>';
   return h + `<button class="btn wide" data-act="new-trip">+ Nova viagem</button>`;
@@ -784,6 +784,11 @@ function vSummaries() {
     h += `<div class="card"><h3>Partilhado</h3><div class="kv"><span>${sh.length} gastos divididos</span><b>${fmt0(full)} no total</b></div><div class="kv"><span>A tua parte</span><b>${fmt0(sumOf(sh))}</b></div>
       <div class="mute">${pct(sumOf(sh) / (totExp || 1) * 100)} dos teus gastos são partilhados.</div>${byCatL(sh).slice(0, 6).map(([c, x]) => rowKV(`&nbsp;&nbsp;${esc(catName(c))}`, x, 1)).join('')}</div>`;
   }
+  // Viagens: o que cada viagem custou (no total e neste período)
+  const tripRows = S.trips.map(t => { const all = tripItems(t.id), inP = all.filter(i => ms.includes(i.date.slice(0, 7))); return { t, all: sumOf(all), inP: sumOf(inP), has: inP.length }; })
+    .filter(r => rPeriod === 'sempre' || r.has).sort((a, b) => b.all - a.all);
+  h += `<div class="card"><h3>Viagens</h3>${tripRows.map(r => `<button class="row" data-act="trip" data-id="${r.t.id}"><div class="l"><div>${esc(r.t.name)}</div>${r.inP !== r.all ? `<div class="mute">${fmt0(r.inP)} neste período</div>` : ''}</div><div class="r">${fmt0(r.all)} ›</div></button>`).join('') || '<div class="mute">Nenhuma viagem com gastos neste período.</div>'}
+    <button class="btn wide" data-act="new-trip">+ Nova viagem</button></div>`;
   // 7. Os teus agrupamentos
   h += `<div class="sec-h" style="margin-top:18px">Os teus agrupamentos</div>`;
   h += S.customGroups.map(g => {
@@ -908,7 +913,7 @@ function vSettings() {
     <button class="btn" data-act="example">Carregar exemplo</button><button class="btn danger" data-act="reset">Apagar tudo</button></div>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
   </details>
-  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 28</div>`;
+  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 29</div>`;
 }
 
 /* ---------- Formulários ---------- */
