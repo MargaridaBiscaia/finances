@@ -99,3 +99,9 @@ details.card[open] summary::after{transform:rotate(-90deg)}
 .swatches i{display:flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:50%;border:3px solid transparent;box-shadow:0 0 0 1px var(--line);font-style:normal;font-weight:700;color:var(--mute);background:var(--card)}
 .swatches input:checked+i{border-color:var(--card);box-shadow:0 0 0 3px var(--ink)}
 .swatches .custom input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.tag.gspend{background:color-mix(in srgb,var(--k-des) 18%,transparent);color:var(--k-des)}
+.gbig{font-size:24px;font-weight:700;margin:6px 0 2px}
+.gbig .mute{font-size:15px;font-weight:500}
+.card.goal.spend{border-left:4px solid var(--k-des)}
+.card.goal{border-left:4px solid var(--k-pou)}
+.sec-h{font-weight:700;font-size:17px;margin:8px 4px 4px}

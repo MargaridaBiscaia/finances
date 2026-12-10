@@ -353,7 +353,7 @@ function vHome() {
     ${(() => { const yf = yearForecast(y); return `<button class="row" data-act="annual" data-y="${y}" style="border-top:1px solid var(--line);margin-top:8px"><div class="l"><div>Previsão para o ano todo</div><div class="mute">fixos + média dos ocasionais${yf.planned ? ` + ${fmt0(yf.planned)} planeados` : ''}</div></div><div class="r ${yf.poupado >= 0 ? 'pos' : 'neg'}">${fmt0(yf.poupado)} ›</div></button>`; })()}
   </div>
   <div class="card"><h3>Goals<button class="btn small" data-act="tab" data-v="plans">Ver todos</button></h3>
-    ${plans.length ? plans.map(p => { const c = planCalc(p); return `<button class="row" data-act="plan" data-id="${p.id}"><div class="l"><div><b>${esc(p.name)}</b></div>${bar(c.saved, p.target, 'pou')}<div class="mute">${fmt0(c.saved)} de ${fmt0(p.target)} · <span class="${c.cls}">${c.status}</span></div></div><div class="r">${c.monthly ? `${fmt0(c.monthly)}<div class="mute">/mês</div>` : ''}</div></button>`; }).join('') : '<div class="mute">Ainda não tens goals.</div>'}
+    ${plans.length ? plans.map(p => { const c = planCalc(p); return `<button class="row" data-act="plan" data-id="${p.id}"><div class="l"><div><b>${esc(p.name)}</b></div>${bar(c.saved, p.target, 'pou')}<div class="mute">${p.kind === 'spend' ? `Gasto planeado · ${fmt0(p.target)} em ${ymShort(p.end)}` : `${fmt0(c.saved)} de ${fmt0(p.target)} · <span class="${c.cls}">${c.status}</span>`}</div></div><div class="r">${c.monthly ? `${fmt0(c.monthly)}<div class="mute">/mês</div>` : ''}</div></button>`; }).join('') : '<div class="mute">Ainda não tens goals.</div>'}
   </div>
   <div class="card"><h3>Total<button class="btn small" data-act="tab" data-v="wealth">Detalhe</button></h3><div class="big" style="font-size:28px;font-weight:700">${fmt0(nw)}</div><div class="mute">${S.accounts.length} contas</div></div>`;
 }
@@ -370,19 +370,114 @@ function vMov() {
   return h + '</div>';
 }
 
+const KIND_TAG = k => k === 'spend' ? '<span class="tag gspend">Gasto planeado</span>' : '<span class="tag">Juntar dinheiro</span>';
+function goalCard(p) {
+  const c = planCalc(p);
+  if (p.kind === 'spend') {
+    const left = Math.max(0, p.target - c.spent);
+    return `<div class="card goal spend"><button class="row" style="border:0;padding:0" data-act="plan" data-id="${p.id}"><div class="l">
+      <div><b>${esc(p.name)}</b>${KIND_TAG('spend')}</div>
+      <div class="gbig">${fmt0(p.target)} <span class="mute">em ${ymLabel(p.end)}</span></div>
+      <div class="mute">${c.left ? `daqui a ${c.left} ${c.left === 1 ? 'mês' : 'meses'} · entra na previsão de ${p.end.slice(0, 4)}` : 'mês do gasto já passou'}</div>
+      ${p.categoryId ? `${bar(c.spent, p.target, 'des')}<div class="kv"><span>Já gasto em ${esc(catName(p.categoryId))}</span><b>${fmt0(c.spent)} de ${fmt0(p.target)}</b></div>` : ''}
+      ${c.left && left ? `<div class="kv"><span>Para teres o dinheiro pronto</span><b>${fmt0(c.monthly)}/mês</b></div>` : ''}
+      ${c.saved ? `<div class="kv"><span>Já posto de parte</span><b>${fmt0(c.saved)}</b></div>` : ''}
+    </div></button></div>`;
+  }
+  return `<div class="card goal"><button class="row" style="border:0;padding:0" data-act="plan" data-id="${p.id}"><div class="l">
+    <div><b>${esc(p.name)}</b>${KIND_TAG('save')}</div>
+    <div class="mute">${ymShort(p.start)} → ${ymShort(p.end)}${p.annualReturn ? ` · ${String(p.annualReturn).replace('.', ',')}%/ano` : ''}</div>
+    ${bar(c.saved, p.target, 'pou')}
+    <div class="kv"><span>Juntado</span><b>${fmt0(c.saved)} de ${fmt0(p.target)}</b></div>
+    <div class="kv"><span>Precisas por mês</span><b>${c.monthly ? fmt0(c.monthly) : '—'}</b></div>
+    <div class="kv"><span>Estado</span><b class="${c.cls}">${c.status}</b></div></div></button></div>`;
+}
 function vPlans() {
-  let h = `<div class="note" style="margin-top:4px">Há dois tipos de goal. <b>Juntar dinheiro</b> é para um valor que queres ter (fundo de emergência, entrada da casa). <b>Gasto planeado</b> é uma despesa grande numa data (viagem à China em dezembro): entra logo na previsão do ano, no separador Total › Anual. A app calcula quanto tens de pôr de parte por mês e se estás em dia.</div>`;
-  h += S.plans.map(p => {
-    const c = planCalc(p);
-    return `<div class="card"><button class="row" style="border:0;padding:0" data-act="plan" data-id="${p.id}"><div class="l">
-      <div><b>${esc(p.name)}</b></div><div class="mute">${p.kind === 'spend' ? `Gasto planeado em ${ymShort(p.end)}` : `${ymShort(p.start)} → ${ymShort(p.end)}`}${p.annualReturn ? ` · ${String(p.annualReturn).replace('.', ',')}%/ano` : ''}</div>
-      ${bar(c.saved, p.target, 'pou')}
-      <div class="kv"><span>Juntado</span><b>${fmt0(c.saved)} de ${fmt0(p.target)}</b></div>
-      <div class="kv"><span>Precisas por mês</span><b>${c.monthly ? fmt0(c.monthly) : '—'}</b></div>
-      ${c.spent ? `<div class="kv"><span>Já gasto</span><b>${fmt0(c.spent)}</b></div>` : ''}
-      <div class="kv"><span>Estado</span><b class="${c.cls}">${c.status}</b></div></div></button></div>`;
-  }).join('') || '<div class="empty">Ainda não tens goals.</div>';
-  return h + `<button class="btn pri wide" data-act="new-plan">+ New goal</button>`;
+  const save = S.plans.filter(p => p.kind !== 'spend'), spend = S.plans.filter(p => p.kind === 'spend').sort((a, b) => a.end.localeCompare(b.end));
+  let h = '';
+  h += `<div class="sec-h">Gastos planeados</div><div class="mute" style="margin:0 4px">Despesas grandes com data (viagens, portátil, seguro anual). Entram logo na previsão do ano em Total › Anual.</div>`;
+  h += spend.map(goalCard).join('') || '<div class="empty">Nenhum gasto planeado.</div>';
+  h += `<button class="btn wide" data-act="new-plan" data-kind="spend">+ New goal · gasto planeado</button>`;
+  h += `<div class="sec-h" style="margin-top:22px">Juntar dinheiro</div><div class="mute" style="margin:0 4px">Valores que queres ter de parte (fundo de emergência, entrada da casa).</div>`;
+  h += save.map(goalCard).join('') || '<div class="empty">Nenhum goal de poupança.</div>';
+  return h + `<button class="btn wide" data-act="new-plan" data-kind="save">+ New goal · juntar dinheiro</button>`;
+}
+function openPlanEdit(id, kind) {
+  const p = id ? S.plans.find(x => x.id === id) : null;
+  const cy = +curYM().slice(0, 4);
+  const d = p || { kind: kind || 'save', name: '', target: '', start: curYM(), end: kind === 'spend' ? `${cy + 1}-12` : `${cy + 1}-06`, initial: '', annualReturn: '', categoryId: '' };
+  const L = (save, spend) => `<span data-save="${esc(save)}" data-spend="${esc(spend)}"></span>`;
+  const lab = (save, spend, inner) => `<label class="f"><span>${L(save, spend)}</span>${inner}</label>`;
+  const body = `<div class="seg">${[['save', 'Juntar dinheiro'], ['spend', 'Gasto planeado']].map(([v, l]) => `<label><input type="radio" name="kind" value="${v}" ${d.kind === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
+    <div class="mute">${L('Para juntar um valor e o manter de parte (fundo de emergência, entrada da casa).', 'Para uma despesa grande com data. O valor entra como gasto previsto nesse mês e muda a previsão do ano.')}</div>
+    ${field('Nome', `<input name="name" value="${esc(d.name)}" data-save-ph="ex.: Fundo de emergência" data-spend-ph="ex.: Viagem à China">`)}
+    <div class="f2">${lab('Quanto queres juntar (€)', 'Quanto vai custar (€)', moneyIn('target', d.target))}${lab('Até quando', 'Mês do gasto', `<input type="month" name="end" value="${d.end}">`)}</div>
+    <div class="only-spend">${field('Categoria onde vais registar os gastos', catSelect('categoryId', d.categoryId, { newOpt: false, none: true }))}
+      <div class="mute">Assim, o que gastares nessa categoria é descontado do valor previsto, sem contar duas vezes.</div>
+      <div class="sec-h" style="margin-top:14px">Pôr dinheiro de parte (opcional)</div></div>
+    <div class="f2">${lab('Começar a juntar em', 'Começar a pôr de parte em', `<input type="month" name="start" value="${d.start}">`)}${lab('Já tenho (€)', 'Já tenho de parte (€)', moneyIn('initial', d.initial))}</div>
+    <div class="only-save">${field('Rentabilidade anual estimada (%)', `<input name="annualReturn" inputmode="decimal" placeholder="0 se for dinheiro parado" value="${d.annualReturn === '' ? '' : String(d.annualReturn).replace('.', ',')}">`)}</div>`;
+  const f = openModal({
+    title: p ? 'Editar goal' : 'New goal', body,
+    extra: p ? '<button type="button" class="danger" data-m="del">Apagar</button>' : '',
+    handlers: { del() { if (confirm('Apagar este goal e as suas entradas?')) { S.plans = S.plans.filter(x => x !== p); S.transactions.forEach(t => { if (t.planId === p.id) t.planId = ''; }); closeModal(); commit(); } } },
+    submit(fd) {
+      const target = num(fd.target), kind = fd.kind || 'save', start = fd.start || curYM();
+      if (!fd.name.trim()) { alert('Dá um nome ao goal.'); return false; }
+      if (target <= 0) { alert(kind === 'spend' ? 'Indica quanto vai custar.' : 'Indica quanto queres juntar.'); return false; }
+      if (!fd.end) { alert(kind === 'spend' ? 'Indica o mês do gasto.' : 'Indica até quando.'); return false; }
+      if (diffM(start, fd.end) < 0) { alert('O início tem de ser antes do mês final.'); return false; }
+      const o = { kind, name: fd.name.trim(), target: r2(target), initial: r2(num(fd.initial)), start, end: fd.end, annualReturn: kind === 'spend' ? 0 : num(fd.annualReturn), categoryId: kind === 'spend' ? (fd.categoryId || '') : '' };
+      if (p) Object.assign(p, o); else S.plans.push({ id: uid(), contributions: [], ...o });
+      commit();
+    }
+  });
+  const sync = () => {
+    const k = f.elements.kind.value;
+    f.querySelectorAll('[data-save]').forEach(e => { e.textContent = e.dataset[k]; });
+    f.querySelectorAll('.only-spend').forEach(e => e.hidden = k !== 'spend');
+    f.querySelectorAll('.only-save').forEach(e => e.hidden = k !== 'save');
+    f.elements.name.placeholder = f.elements.name.dataset[k + 'Ph'];
+  };
+  f.querySelectorAll('input[name=kind]').forEach(r => r.addEventListener('change', sync)); sync();
+}
+function openPlan(id) {
+  const p = S.plans.find(x => x.id === id); if (!p) return;
+  const c = planCalc(p), spend = p.kind === 'spend';
+  const sim = m => { const v = c.fv(m); return `Com <b>${fmt0(m)}</b>/mês chegas a <b>${fmt0(v)}</b> em ${ymShort(p.end)}: <b class="${v >= p.target ? 'pos' : 'neg'}">${v >= p.target ? `sobram ${fmt0(v - p.target)}` : `faltam ${fmt0(p.target - v)}`}</b>.`; };
+  const entries = `<div class="card"><h3>${spend ? 'Dinheiro posto de parte' : 'Entradas no goal'}</h3>
+      ${spend ? `<div class="mute">Opcional. Regista aqui o que vais guardando para este gasto.</div>` : ''}
+      <div class="f2">${field('Valor (€)', moneyIn('c_amount', ''))}${field('Data', `<input type="date" name="c_date" value="${todayStr()}">`)}</div>
+      <button type="button" class="btn pri wide" data-m="add">+ Registar entrada</button>
+      ${p.initial ? `<div class="kv" style="margin-top:8px"><span>Valor inicial</span><b>${fmt(p.initial)}</b></div>` : ''}
+      ${[...p.contributions].sort((a, b) => b.date.localeCompare(a.date)).map(x => `<div class="kv"><span>${dateLabel(x.date)} ${x.date.slice(0, 4)}</span><span><b style="color:var(--ink)">${fmt(x.amount)}</b> <button type="button" class="btn small danger" data-m="rm" data-id="${x.id}">✕</button></span></div>`).join('')}
+    </div>`;
+  const body = spend ? `${KIND_TAG('spend')}
+    <div class="gbig" style="margin-top:8px">${fmt(p.target)}</div><div class="mute">em ${ymLabel(p.end)}${c.left ? ` · daqui a ${c.left} ${c.left === 1 ? 'mês' : 'meses'}` : ''}</div>
+    <div class="note">Este valor entra como gasto previsto em ${ymLabel(p.end)} e reduz a poupança prevista de ${p.end.slice(0, 4)}. <button type="button" class="btn small" data-m="annual">Ver previsão de ${p.end.slice(0, 4)}</button></div>
+    ${p.categoryId ? `<div class="card"><h3>Gastos em ${esc(catName(p.categoryId))}</h3>${bar(c.spent, p.target, 'des')}<div class="kv"><span>Já gasto</span><b>${fmt(c.spent)}</b></div><div class="kv"><span>Ainda disponível</span><b class="${p.target - c.spent >= 0 ? 'pos' : 'neg'}">${fmt(p.target - c.spent)}</b></div></div>` : '<div class="mute" style="margin-top:8px">Sem categoria associada: os gastos reais não são descontados. Associa uma em Editar goal.</div>'}
+    ${c.left ? `<div class="kv"><span>Para teres o dinheiro pronto</span><b>${fmt(c.monthly)}/mês</b></div>` : ''}
+    <div class="kv"><span>Já posto de parte</span><b>${fmt(c.saved)}</b></div>
+    ${entries}`
+  : `${KIND_TAG('save')}${bar(c.saved, p.target, 'pou')}
+    <div class="kv"><span>Juntado</span><b>${fmt(c.saved)}</b></div><div class="kv"><span>Objetivo</span><b>${fmt(p.target)}</b></div>
+    <div class="kv"><span>Prazo</span><b>${ymLabel(p.end)} (${c.left} ${c.left === 1 ? 'mês' : 'meses'})</b></div>
+    <div class="kv"><span>Precisas por mês</span><b>${c.monthly ? fmt(c.monthly) : '—'}</b></div>
+    ${c.started && c.left && c.saved < p.target ? `<div class="kv"><span>Ritmo atual</span><b>${fmt0(c.pace)}/mês</b></div><div class="kv"><span>A este ritmo chegas a</span><b>${fmt0(c.projected)}</b></div>` : ''}
+    <div class="kv"><span>Estado</span><b class="${c.cls}">${c.status}</b></div>
+    ${p.annualReturn ? `<div class="mute">Cálculos assumem ${String(p.annualReturn).replace('.', ',')}% de rentabilidade anual. É uma estimativa, não uma garantia.</div>` : ''}
+    ${c.left ? `<div class="card"><h3>Simular</h3>${field('Quanto consigo pôr de parte por mês (€)', moneyIn('sim', Math.ceil(c.monthly)))}<div id="simOut">${sim(Math.ceil(c.monthly))}</div></div>` : ''}
+    ${entries}`;
+  const f = openModal({
+    title: p.name, body, extra: '<button type="button" data-m="edit">Editar goal</button>',
+    handlers: {
+      edit() { openPlanEdit(p.id); },
+      annual() { closeModal(); fy = +p.end.slice(0, 4); wealthMode = 'anual'; view = 'wealth'; render(); window.scrollTo(0, 0); },
+      add(b, f) { const a = num(f.elements.c_amount.value); if (a === 0) { alert('Indica um valor (negativo para retirar).'); return; } p.contributions.push({ id: uid(), date: f.elements.c_date.value || todayStr(), amount: r2(a) }); save(); render(); openPlan(p.id); },
+      rm(b) { p.contributions = p.contributions.filter(x => x.id !== b.dataset.id); save(); render(); openPlan(p.id); }
+    }
+  });
+  if (f.elements.sim) f.elements.sim.addEventListener('input', e => { $('#simOut').innerHTML = sim(num(e.target.value)); });
 }
 
 let wealthMode = 'mensal', fy = +curYM().slice(0, 4);
@@ -544,63 +639,7 @@ function openConfirm(r, m) {
   setTimeout(() => { f.elements.amount.focus(); f.elements.amount.select(); }, 60);
 }
 
-function openPlanEdit(id) {
-  const p = id ? S.plans.find(x => x.id === id) : null;
-  const cy = +curYM().slice(0, 4);
-  const d = p || { kind: 'save', name: '', target: '', start: curYM(), end: `${cy + 1}-06`, initial: '', annualReturn: '', categoryId: '' };
-  const body = `<div class="seg">${[['save', 'Juntar dinheiro'], ['spend', 'Gasto planeado']].map(([v, l]) => `<label><input type="radio" name="kind" value="${v}" ${(d.kind || 'save') === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
-    <div class="mute">Gasto planeado: o valor entra como despesa prevista no mês indicado em "Preciso do dinheiro em", e conta na previsão anual.</div>` + field('Nome', `<input name="name" value="${esc(d.name)}" placeholder="ex.: Viagens verão, Entrada da casa">`)
-    + `<div class="f2">${field('Valor objetivo (€)', moneyIn('target', d.target))}${field('Já tenho (€)', moneyIn('initial', d.initial))}</div>`
-    + `<div class="f2">${field('Começar a juntar em', `<input type="month" name="start" value="${d.start}">`)}${field('Preciso do dinheiro em', `<input type="month" name="end" value="${d.end}">`)}</div>`
-    + field('Rentabilidade anual estimada (%)', `<input name="annualReturn" inputmode="decimal" placeholder="0 se for dinheiro parado" value="${d.annualReturn === '' ? '' : String(d.annualReturn).replace('.', ',')}">`)
-    + field('Categoria de gastos associada (opcional)', catSelect('categoryId', d.categoryId, { newOpt: false, none: true }))
-    + `<div class="mute">Com uma categoria associada (ex.: Viagens), a app mostra quanto do goal já foi gasto.</div>`;
-  openModal({
-    title: p ? 'Editar goal' : 'New goal', body,
-    extra: p ? '<button type="button" class="danger" data-m="del">Apagar</button>' : '',
-    handlers: { del() { if (confirm('Apagar este goal e as suas entradas?')) { S.plans = S.plans.filter(x => x !== p); S.transactions.forEach(t => { if (t.planId === p.id) t.planId = ''; }); closeModal(); commit(); } } },
-    submit(fd) {
-      const target = num(fd.target);
-      if (!fd.name.trim()) { alert('Dá um nome ao goal.'); return false; }
-      if (target <= 0) { alert('Indica o valor objetivo.'); return false; }
-      if (!fd.start || !fd.end || diffM(fd.start, fd.end) < 0) { alert('Verifica as datas: o prazo tem de ser depois do início.'); return false; }
-      const o = { kind: fd.kind || 'save', name: fd.name.trim(), target: r2(target), initial: r2(num(fd.initial)), start: fd.start, end: fd.end, annualReturn: num(fd.annualReturn), categoryId: fd.categoryId || '' };
-      if (p) Object.assign(p, o); else S.plans.push({ id: uid(), contributions: [], ...o });
-      if (o.kind === 'spend') wealthMode = 'anual';
-      commit();
-    }
-  });
-}
 
-function openPlan(id) {
-  const p = S.plans.find(x => x.id === id); if (!p) return;
-  const c = planCalc(p);
-  const sim = m => { const v = c.fv(m); return `Com <b>${fmt0(m)}</b>/mês chegas a <b>${fmt0(v)}</b> em ${ymShort(p.end)}: <b class="${v >= p.target ? 'pos' : 'neg'}">${v >= p.target ? `sobram ${fmt0(v - p.target)}` : `faltam ${fmt0(p.target - v)}`}</b>.`; };
-  const body = `${bar(c.saved, p.target, 'pou')}
-    <div class="kv"><span>Juntado</span><b>${fmt(c.saved)}</b></div><div class="kv"><span>Objetivo</span><b>${fmt(p.target)}</b></div>
-    <div class="kv"><span>Prazo</span><b>${ymLabel(p.end)} (${c.left} ${c.left === 1 ? 'mês' : 'meses'})</b></div>
-    <div class="kv"><span>Precisas por mês</span><b>${c.monthly ? fmt(c.monthly) : '—'}</b></div>
-    ${c.started && c.left && c.saved < p.target ? `<div class="kv"><span>Ritmo atual</span><b>${fmt0(c.pace)}/mês</b></div><div class="kv"><span>A este ritmo chegas a</span><b>${fmt0(c.projected)}</b></div>` : ''}
-    ${c.spent ? `<div class="kv"><span>Já gasto</span><b>${fmt(c.spent)}</b></div><div class="kv"><span>Disponível</span><b>${fmt(c.saved - c.spent)}</b></div>` : ''}
-    <div class="kv"><span>Estado</span><b class="${c.cls}">${c.status}</b></div>
-    ${p.annualReturn ? `<div class="mute">Cálculos assumem ${String(p.annualReturn).replace('.', ',')}% de rentabilidade anual. É uma estimativa, não uma garantia.</div>` : ''}
-    ${c.left ? `<div class="card"><h3>Simular</h3>${field('Quanto consigo pôr de parte por mês (€)', moneyIn('sim', Math.ceil(c.monthly)))}<div id="simOut">${sim(Math.ceil(c.monthly))}</div></div>` : ''}
-    <div class="card"><h3>Entradas no goal</h3>
-      <div class="f2">${field('Valor (€)', moneyIn('c_amount', ''))}${field('Data', `<input type="date" name="c_date" value="${todayStr()}">`)}</div>
-      <button type="button" class="btn pri wide" data-m="add">+ Registar entrada</button>
-      ${p.initial ? `<div class="kv" style="margin-top:8px"><span>Valor inicial</span><b>${fmt(p.initial)}</b></div>` : ''}
-      ${[...p.contributions].sort((a, b) => b.date.localeCompare(a.date)).map(x => `<div class="kv"><span>${dateLabel(x.date)} ${x.date.slice(0, 4)}</span><span><b style="color:var(--ink)">${fmt(x.amount)}</b> <button type="button" class="btn small danger" data-m="rm" data-id="${x.id}">✕</button></span></div>`).join('')}
-    </div>`;
-  const f = openModal({
-    title: p.name, body, extra: '<button type="button" data-m="edit">Editar goal</button>',
-    handlers: {
-      edit() { openPlanEdit(p.id); },
-      add(b, f) { const a = num(f.elements.c_amount.value); if (a === 0) { alert('Indica um valor (negativo para retirar).'); return; } p.contributions.push({ id: uid(), date: f.elements.c_date.value || todayStr(), amount: r2(a) }); save(); render(); openPlan(p.id); },
-      rm(b) { p.contributions = p.contributions.filter(x => x.id !== b.dataset.id); save(); render(); openPlan(p.id); }
-    }
-  });
-  if (f.elements.sim) f.elements.sim.addEventListener('input', e => { $('#simOut').innerHTML = sim(num(e.target.value)); });
-}
 
 function openAccEdit(id) {
   const a = id ? S.accounts.find(x => x.id === id) : null;
@@ -752,7 +791,7 @@ document.addEventListener('click', e => {
     case 'new-tx': openTx(); break;
     case 'item': if (id.startsWith('r:')) { const [, rid, m] = id.split(':'); const r = S.recurring.find(x => x.id === rid); if (r && r.variable) openConfirm(r, m); else openRec(rid, m); } else openTx(id); break;
     case 'plan': openPlan(id); break;
-    case 'new-plan': openPlanEdit(); break;
+    case 'new-plan': openPlanEdit(null, b.dataset.kind); break;
     case 'acc': openAcc(id); break;
     case 'new-acc': openAccEdit(); break;
     case 'edit-cat': openSection = 'cats'; openCat(id); break;
