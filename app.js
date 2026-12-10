@@ -155,7 +155,8 @@ function normalize(s) {
 let S = load();
 let view = 'home';
 let vm = curYM();
-const save = () => localStorage.setItem(KEY, JSON.stringify(S));
+const MEMO = new Map();
+const save = () => { MEMO.clear(); localStorage.setItem(KEY, JSON.stringify(S)); };
 const commit = () => { save(); render(); };
 
 /* ---------- Cálculos ---------- */
@@ -163,7 +164,14 @@ const cat = id => S.categories.find(c => c.id === id);
 const catName = id => cat(id)?.name || 'Sem categoria';
 
 // Estimativa de um fixo variável: média dos últimos 3 valores confirmados antes do mês m (ou o valor base).
+// Juros de uma conta: saldo no fim do mês anterior × taxa anual / 12, menos a retenção de IRS.
+const interestEst = (a, m) => {
+  if (!a || !a.rate) return 0;
+  const end = `${addM(m, -1)}-31`, base = a.snapshots.some(x => x.date <= end) ? accValue(a, end) : accValue(a);
+  return r2(base * a.rate / 100 / 12 * (1 - (a.tax ?? 28) / 100));
+};
 function estimate(r, m) {
+  if (r.interestOf) return interestEst(S.accounts.find(a => a.id === r.interestOf), m);
   const prev = Object.keys(r.actuals).filter(k => k < m).sort().slice(-3);
   return prev.length ? r2(prev.reduce((a, k) => a + r.actuals[k], 0) / prev.length) : r.amount;
 }
@@ -279,7 +287,7 @@ function accFlows(a, from, to, fromAt = 0) {
   return { v, inv };
 }
 // Saldo = último valor registado à mão + movimentos desde essa data.
-const accValue = (a, upto) => { const lim = upto && upto < todayStr() ? upto : todayStr(); let v = 0, d = '', at = 0; for (const s of a.snapshots) if (s.date <= lim && s.date >= d) { v = s.value; d = s.date; at = s.at || 0; } return r2(v + accFlows(a, d, lim, at).v); };
+const accValue = (a, upto) => { const lim = upto && upto < todayStr() ? upto : todayStr(), key = a.id + '|' + lim; if (MEMO.has(key)) return MEMO.get(key); MEMO.set(key, 0); let v = 0, d = '', at = 0; for (const s of a.snapshots) if (s.date <= lim && s.date >= d) { v = s.value; d = s.date; at = s.at || 0; } const res = r2(v + accFlows(a, d, lim, at).v); MEMO.set(key, res); return res; };
 const accLastDate = a => a.snapshots.reduce((d, s) => s.date > d ? s.date : d, '');
 const accInvested = (a, upto) => { const lim = upto && upto < todayStr() ? upto : todayStr(); return a.contributions.filter(c => c.date <= lim).reduce((x, c) => x + c.amount, 0) + accFlows(a, '', lim).inv; };
 const netWorth = upto => S.accounts.reduce((x, a) => x + accValue(a, upto), 0);
@@ -735,7 +743,7 @@ function vMonthly() {
   const inv = totInv.reduce((x, a) => x + accInvested(a, upto), 0), invV = totInv.reduce((x, a) => x + accValue(a, upto), 0);
   let h = msw(true) + (fut ? `<div class="note">Ainda não há valores para meses futuros. Para veres o que se prevê, usa o separador Anual.</div>` : '') + `<div class="card hero"><h3>Total ${isCur ? 'hoje' : `no fim de ${MESES[+vm.slice(5) - 1]} ${vm.slice(0, 4)}`}</h3><div class="big">${fmt(nw)}</div>
     <div class="mute">${nw - prev >= 0 ? '+' : '−'}${fmt0(Math.abs(nw - prev))} desde o fim de ${MESES[+prevM.slice(5) - 1]}</div>
-    ${totInv.length ? `<div class="grid2"><div class="stat"><small>Investido</small><b>${fmt0(inv)}</b></div><div class="stat"><small>Ganho dos investimentos</small><b class="${invV - inv >= 0 ? 'pos' : 'neg'}">${fmt0(invV - inv)}${inv ? ` (${((invV - inv) / inv * 100).toFixed(1).replace('.', ',')}%)` : ''}</b></div></div>` : ''}</div>`;
+    ${inv ? `<div class="grid2"><div class="stat"><small>Investido</small><b>${fmt0(inv)}</b></div><div class="stat"><small>Ganho dos investimentos</small><b class="${invV - inv >= 0 ? 'pos' : 'neg'}">${fmt0(invV - inv)}${inv ? ` (${((invV - inv) / inv * 100).toFixed(1).replace('.', ',')}%)` : ''}</b></div></div>` : ''}</div>`;
   h += `<div class="card" style="padding:2px 14px">` + (S.accounts.map(a => {
     const v = accValue(a, upto), i = accInvested(a, upto), last = accLastDate(a);
     return `<button class="row" data-act="acc" data-id="${a.id}"><div class="l"><div><b>${esc(a.name)}</b></div><div class="mute">${ACC[a.kind]}${last ? ` · atualizado a ${dateLabel(last)}` : ' · sem valor'}</div></div>
@@ -791,7 +799,7 @@ function vSettings() {
     <button class="btn" data-act="example">Carregar exemplo</button><button class="btn danger" data-act="reset">Apagar tudo</button></div>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
   </details>
-  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 23</div>`;
+  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 24</div>`;
 }
 
 /* ---------- Formulários ---------- */
@@ -881,11 +889,27 @@ function openConfirm(r, m) {
 
 
 
+// Cria, retoma ou termina o fixo de juros de uma conta.
+function syncInterest(a) {
+  let r = S.recurring.find(x => x.interestOf === a.id);
+  if (a.rate > 0) {
+    if (!r) {
+      let c = S.categories.find(x => x.name === 'Juros');
+      if (!c) { const g = S.groups.find(x => x.name === 'Rendimentos') || S.groups[0]; c = { id: uid(), groupId: g.id, name: 'Juros', kind: 'receita', budget: null }; S.categories.push(c); }
+      r = { id: uid(), interestOf: a.id, name: `Juros ${a.name}`, type: 'income', amount: 0, categoryId: c.id, freq: 1, start: curYM(), end: null, day: 28, skips: [], variable: true, actuals: {}, offMonths: [], split: 1, accountId: a.id, toAccountId: '' };
+      S.recurring.push(r);
+    } else { r.end = null; r.name = `Juros ${a.name}`; }
+  } else if (r) {
+    if (Object.keys(r.actuals).length) r.end = addM(curYM(), -1); else S.recurring = S.recurring.filter(x => x !== r);
+  }
+}
 function openAccEdit(id) {
   const a = id ? S.accounts.find(x => x.id === id) : null;
   const d = a || { name: '', kind: 'investimento' };
   const body = field('Nome', `<input name="name" value="${esc(d.name)}" placeholder="ex.: Trade Republic">`)
     + field('Tipo', `<select name="kind">${Object.entries(ACC).map(([k, v]) => `<option value="${k}" ${k === d.kind ? 'selected' : ''}>${v}</option>`).join('')}</select>`)
+    + `<div class="f2">${field('Juros: taxa anual (%)', `<input name="rate" inputmode="decimal" placeholder="ex.: 2,5" value="${d.rate ? String(d.rate).replace('.', ',') : ''}">`)}${field('Retenção de IRS (%)', `<input name="tax" inputmode="decimal" value="${String(d.tax ?? 28).replace('.', ',')}">`)}</div>
+      <div class="mute">Se a conta paga juros, a app cria um ganho mensal "Juros" nesta conta, estimado pelo saldo × taxa / 12, já sem a retenção. No fim de cada mês confirmas o valor real.</div>`
     + `<label class="bk" style="margin:10px 0"><input type="checkbox" name="isDef" value="1" ${a && defAcc() === a.id ? 'checked' : ''}><span>Conta predefinida para movimentos</span></label>`
     + (a ? '' : `<div class="f2">${field('Valor atual (€)', moneyIn('value', ''))}${field('Total já investido (€)', moneyIn('invested', ''))}</div><div class="mute">O total investido só interessa para contas de investimento (para calcular o ganho).</div>`);
   openModal({
@@ -894,14 +918,17 @@ function openAccEdit(id) {
     handlers: { del() { if (confirm('Apagar esta conta e o seu histórico?')) { S.accounts = S.accounts.filter(x => x !== a); closeModal(); commit(); } } },
     submit(fd) {
       if (!fd.name.trim()) { alert('Dá um nome à conta.'); return false; }
-      if (a) Object.assign(a, { name: fd.name.trim(), kind: fd.kind });
+      const rate = num(fd.rate), tax = fd.tax === '' ? 28 : num(fd.tax);
+      if (a) Object.assign(a, { name: fd.name.trim(), kind: fd.kind, rate, tax });
       if (fd.isDef) S.defaultAccount = a ? a.id : '__new'; else if (a && S.defaultAccount === a.id) S.defaultAccount = '';
       else {
-        const n = { id: uid(), name: fd.name.trim(), kind: fd.kind, snapshots: [], contributions: [] };
+        const n = { id: uid(), name: fd.name.trim(), kind: fd.kind, rate, tax, snapshots: [], contributions: [] };
         if (fd.value !== '') n.snapshots.push({ id: uid(), date: todayStr(), value: r2(num(fd.value)) });
         if (num(fd.invested)) n.contributions.push({ id: uid(), date: todayStr(), amount: r2(num(fd.invested)) });
         S.accounts.push(n); if (S.defaultAccount === '__new') S.defaultAccount = n.id;
+        syncInterest(n);
       }
+      if (a) syncInterest(a);
       commit();
     }
   });
@@ -915,7 +942,8 @@ function openAcc(id) {
   for (let m = curYM(), k = 0; k < 3; k++, m = addM(m, -1)) for (const it of monthItems(m)) if (it.date <= todayStr() && ((it.accountId || defAcc()) === a.id || it.toAccountId === a.id)) mv.push(it);
   const body = `<div class="kv"><span>Saldo estimado</span><b>${fmt(v)}</b></div>
     <div class="mute">${last ? `Último valor que registaste: ${fmt(a.snapshots.find(x => x.date === last).value)} a ${dateLabel(last)}. O saldo soma os movimentos desde essa data.` : 'Ainda não registaste o saldo desta conta. Escreve o valor de hoje em "Atualizar" e, a partir daí, a app vai somando os movimentos.'}${defAcc() === a.id ? ' <b>Conta predefinida.</b>' : ''}</div>
-    ${isInv ? `<div class="kv"><span>Total investido</span><b>${fmt(i)}</b></div><div class="kv"><span>Ganho</span><b class="${v - i >= 0 ? 'pos' : 'neg'}">${fmt(v - i)}${i ? ` (${((v - i) / i * 100).toFixed(1).replace('.', ',')}%)` : ''}</b></div>` : ''}
+    ${a.rate ? `<div class="kv"><span>Juros (${String(a.rate).replace('.', ',')}%/ano, IRS ${String(a.tax ?? 28).replace('.', ',')}%)</span><b class="pos">≈ ${fmt(interestEst(a, addM(curYM(), 1)))}/mês</b></div>` : ''}
+    ${isInv && i ? `<div class="kv"><span>Total investido</span><b>${fmt(i)}</b></div><div class="kv"><span>Ganho</span><b class="${v - i >= 0 ? 'pos' : 'neg'}">${fmt(v - i)}${i ? ` (${((v - i) / i * 100).toFixed(1).replace('.', ',')}%)` : ''}</b></div>` : ''}
     <div class="card"><h3>Atualizar</h3>
       <div class="f2">${field('Valor de hoje (€)', moneyIn('s_value', ''))}${field('Data', dateIn('s_date', todayStr()))}</div>
       <button type="button" class="btn pri wide" data-m="snap">Atualizar valor</button>
@@ -1109,6 +1137,7 @@ function openPaletteEdit(id) {
 }
 const TITLES = { home: 'Piggle', mov: 'Movimentos', plans: 'Goals', wealth: 'Total', settings: 'Definições' };
 function render() {
+  MEMO.clear();
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === view));
   applyTheme();
   $('#title').textContent = view === 'home' ? (S.theme.appName || TITLES.home) : TITLES[view];
