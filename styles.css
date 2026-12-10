@@ -177,14 +177,14 @@ details.card[open] summary::after{transform:rotate(-90deg)}
 .mgrid button.on{background:var(--pri);border-color:var(--pri);color:var(--on-pri)}
 .mgrid button.on.now::after{background:var(--on-pri)}
 .mlabel>span:first-child{white-space:nowrap}
-:root{--hl:color-mix(in srgb,var(--k-des) 28%,transparent)}
+:root{--hl:color-mix(in srgb,var(--pri) 16%,transparent)}
 @media (hover:hover){
   .mbar>button:not(.mlabel):hover,.ycal button:hover,.msw button:hover,.yrow button:hover{background:var(--hl)}
-  .mgrid button:not(.on):hover{background:var(--hl);border-color:color-mix(in srgb,var(--k-des) 50%,transparent)}
-  .row:hover{background:color-mix(in srgb,var(--k-des) 12%,transparent)}
+  .mgrid button:not(.on):hover{background:var(--hl);border-color:color-mix(in srgb,var(--pri) 40%,transparent)}
+  .row:hover{background:color-mix(in srgb,var(--pri) 8%,transparent)}
   .btn:not(.pri):hover,.actions button:not(.pri):hover,.x:hover{background:var(--hl)}
-  .seg span:hover{background:color-mix(in srgb,var(--k-des) 18%,transparent)}
+  .seg span:hover{background:color-mix(in srgb,var(--pri) 12%,transparent)}
   .seg input:checked+span:hover{background:var(--pri)}
   #tabs button:hover{color:var(--ink)}
-  .pal:hover{border-color:var(--k-des)}
+  .pal:hover{border-color:var(--pri)}
 }

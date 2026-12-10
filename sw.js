@@ -1,5 +1,5 @@
 // Service worker: network first (instant updates), cache as offline fallback.
-const CACHE = 'piggle-v34';
+const CACHE = 'piggle-v35';
 const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest',
   'icons/piggle2-180.png', 'icons/piggle2-192.png', 'icons/piggle2-512.png'];
 
