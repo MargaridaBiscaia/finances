@@ -225,7 +225,8 @@ form[data-form="start"]+.mute{margin-top:6px}
 .xhead{display:flex;align-items:center;gap:8px}
 .xdesc{flex:1;min-width:0;border:1px solid var(--line);border-radius:8px;padding:7px 9px;background:var(--card);font-size:15px}
 .xhead .x{width:30px;height:30px;flex:0 0 30px}
-.xgrid{display:grid;grid-template-columns:1.2fr 1fr auto;gap:6px;margin:8px 0}
+.xgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0}
+.xgrid .seg.mini{grid-column:1 / -1}
 .xgrid .dlabel{padding:8px 9px;font-size:15px}
 .xval{width:100%;border:1px solid var(--line);border-radius:10px;padding:8px 9px;background:var(--card);font-size:16px;font-weight:700;text-align:right}
 .xdest{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);font-size:16px;color:var(--ink)}

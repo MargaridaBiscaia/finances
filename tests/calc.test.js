@@ -145,7 +145,7 @@ test('Extrato Santander (PDF): reconstrói a ordem pelos saldos e alinha com as 
     '09-03 09-03 COMPRA *1111 GALP P12345 LISBOA LISBOA -5,68 2.388,74\\n-68,34 2.427,82\\n-24,97 2.402,85\\n-55,99 2.346,86\\n-52,44 2.194,42';
   const r = parseSantander(txt);
   // ordem pelos saldos: 68,34 (sem descrição) · 24,97 Loja A · 55,99 Ginásio · 100 transf. · 52,44 Loja B · +200 transf. · 5,68 Galp
-  return [[r.length, 7], [r[0].total, 68.34], [r[1].total, 24.97], [r[1].desc === 'Loja A Lisboa' ? 1 : 0, 1], [r[2].desc === 'Ginasio X' ? 1 : 0, 1], [r[3].total, 100], [r[5].type === 'income' ? 1 : 0, 1], [r[6].desc === 'Galp Lisboa' ? 1 : 0, 1], [r[6].saldo, 2388.74]];
+  return [[r.length, 7], [r[0].total, 68.34], [r[1].total, 24.97], [r[1].desc === 'Loja A' ? 1 : 0, 1], [r[2].desc === 'Ginasio X' ? 1 : 0, 1], [r[3].total, 100], [r[5].type === 'income' ? 1 : 0, 1], [r[6].desc === 'Galp' ? 1 : 0, 1], [r[6].saldo, 2388.74]];
 `);
 
 test('Fixo do Conjunto: renda 800 paga por ti a meias → gasto teu 400, conta −800, o outro deve 400', `

@@ -742,11 +742,13 @@ function parseStatement(text) {
    A ordem certa dos valores reconstrói-se pelo saldo: saldo = saldo anterior + montante. */
 const isSantander = text => (text.match(/(^|\s)\d{2}-\d{2}\s+\d{2}-\d{2}\s/g) || []).length >= 2;
 const PAIR_END = /(-?\d{1,3}(?:\.\d{3})*,\d{2})\s+(-?\d{1,3}(?:\.\d{3})*,\d{2})\s*$/;
+const CITIES = ['coimbra', 'lisboa', 'porto', 'braga', 'faro', 'aveiro', 'leiria', 'setubal', 'viseu', 'funchal', 'amadora', 'sintra', 'cascais', 'oeiras', 'almada', 'matosinhos', 'gaia', 'guimaraes', 'evora', 'loures', 'odivelas', 'maia', 'gondomar', 'barreiro', 'seixal', 'figueira', 'condeixa', 'mealhada', 'cantanhede', 'portugal', 'pt', 'ireland', 'irlanda', 'dublin', 'luxembourg', 'madrid', 'barcelona'];
 function nmClean(x) {
   let s = ' ' + x + ' ';
   s = s.replace(/[-,]\s*-?[A-Z]?\d{5,}[A-Z0-9]*/gi, ' ').replace(/\bNIF\s*\d+/gi, ' ').replace(/\b(LDA|S\.?A)\b\.?/gi, ' ')
     .replace(/[*]/g, ' ').replace(/\b[A-Z]\d{3,}\b/gi, ' ').replace(/\b\d{4,}\b/g, ' ').replace(/[,;]+/g, ' ').replace(/\s-\s|\s-|-\s/g, ' ');
-  const w = s.replace(/\s+/g, ' ').trim().split(' ').filter((t, i, a) => t && t.toLowerCase() !== (a[i - 1] || '').toLowerCase());
+  let w = s.replace(/\s+/g, ' ').trim().split(' ').filter((t, i, a) => t && t.toLowerCase() !== (a[i - 1] || '').toLowerCase());
+  const nc = w.filter(t => !CITIES.includes(norm(t))); if (nc.length) w = nc;
   return w.join(' ').toLowerCase().replace(/(^|\s)(\p{L})/gu, (m, sp, ch) => sp + ch.toUpperCase());
 }
 function cleanSant(raw) {
@@ -867,11 +869,10 @@ function openExtrato(opts = {}) {
   const rowHTML = (r, i) => {
     const pctMode = r.split === 'pct';
     return `<div class="card xrow ${r.on ? '' : 'off'}" data-i="${i}">
-      <div class="xhead"><label class="sw" title="Incluir"><input type="checkbox" data-f="on" ${r.on ? 'checked' : ''}><span></span></label>
-        <input class="xdesc" data-f="desc" value="${esc(r.desc)}"><button type="button" class="x" data-x="rm" title="Remover linha" aria-label="Remover linha">✕</button></div>
+      <div class="xhead"><input class="xdesc" data-f="desc" value="${esc(r.desc)}"><button type="button" class="x" data-x="rm" title="Tirar esta linha" aria-label="Tirar esta linha">✕</button></div>
       <div class="xgrid"><span class="dpick"><span class="dlabel">${fmtDate(r.date)}</span><input type="date" data-f="date" value="${r.date}"></span>
         <input data-f="total" inputmode="decimal" value="${String(r.total).replace('.', ',')}" class="xval">
-        <div class="seg mini"><label><input type="radio" name="ty${i}" data-f="type" value="expense" ${r.type === 'expense' ? 'checked' : ''}><span>−</span></label><label><input type="radio" name="ty${i}" data-f="type" value="income" ${r.type === 'income' ? 'checked' : ''}><span>+</span></label></div></div>
+        <div class="seg mini"><label><input type="radio" name="ty${i}" data-f="type" value="expense" ${r.type === 'expense' ? 'checked' : ''}><span>Despesa</span></label><label><input type="radio" name="ty${i}" data-f="type" value="income" ${r.type === 'income' ? 'checked' : ''}><span>Ganho</span></label></div></div>
       <select data-f="dest" class="xdest">${destOptions(r.type, r.dest)}</select>
       ${r.dest === 'xfer' ? `<div class="chips"><span class="mute">${r.type === 'expense' ? 'Vai para' : 'Vem de'}</span><select data-f="acc2" class="xdest" style="flex:1">${S.accounts.map(a => `<option value="${a.id}" ${a.id === r.acc2 ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></div>` : ''}
       ${r.dest === 'settle' ? `<div class="mute" style="margin-top:6px">${r.type === 'expense' ? `Pagaste a ${esc(partner())}` : `${esc(partner())} pagou-te`}: vai para o Conjunto como acerto.</div>` : ''}
@@ -886,7 +887,7 @@ function openExtrato(opts = {}) {
     const n = rows.filter(r => r.on).length;
     box.innerHTML = rows.length ? `<div class="sec-h" style="margin-top:14px">${rows.length} movimentos · confirma antes de adicionar</div>
       ${saldoInfo && paidBy === 'me' ? `<label class="bk" style="margin:6px 0"><input type="checkbox" id="xsaldo" checked><span>Atualizar o saldo da conta para <b>${fmt(saldoInfo.value)}</b> (${fmtDate(saldoInfo.date)})</span></label>` : ''}
-      ${rows.map(rowHTML).join('')}<div class="mute">${n} incluídos. Os parecidos com algo já registado vão para "Por confirmar" na Home.</div>` : '<div class="empty">Não encontrei movimentos com valores.</div>';
+      <div class="mute">Toca em ✕ para tirar uma linha que não queres adicionar.</div>${rows.map(rowHTML).join('')}<div class="mute">${n} movimentos para adicionar. Os parecidos com algo já registado vão para "Por confirmar" na Home.</div>` : '<div class="empty">Não encontrei movimentos com valores.</div>';
   };
   const dupType = r => r.dest === 'xfer' ? 'transfer' : r.dest === 'settle' ? 'settle' : r.type;
   const refreshDup = r => { r.dup = r.dest.startsWith('rec:') ? null : findDup({ type: dupType(r), total: num(r.total), date: r.date }); };
@@ -1489,7 +1490,7 @@ function vSettings() {
     <button class="btn" data-act="example">Carregar exemplo</button><button class="btn danger" data-act="reset">Apagar tudo</button></div>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
   </details>
-  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 57</div>`;
+  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 58</div>`;
 }
 
 /* ---------- Formulários ---------- */
