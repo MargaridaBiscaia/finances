@@ -311,3 +311,5 @@ form[data-form="start"]+.mute{margin-top:6px}
 .r .rtag{margin-top:4px;text-align:right;line-height:1}
 .r .rtag:empty{display:none}
 .r .rtag .tag{margin-left:0}
+/* Botão ✓ dos "Por confirmar": cor do fundo da app, com o ✓ na cor principal. */
+.okbtn.btn.pri{background:var(--bg);color:var(--pri);border:1px solid var(--line);font-weight:700}

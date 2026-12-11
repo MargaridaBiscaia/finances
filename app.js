@@ -1519,7 +1519,7 @@ function vSettings() {
     <button class="btn" data-act="example">Carregar exemplo</button><button class="btn danger" data-act="reset">Apagar tudo</button></div>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
   </details>
-  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 69</div>`;
+  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 70</div>`;
 }
 
 /* ---------- Formulários ---------- */
