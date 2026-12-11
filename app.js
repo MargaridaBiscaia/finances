@@ -1075,7 +1075,9 @@ function vJoint() {
     ${Math.abs(owed) >= 0.01 ? `<button class="btn pri wide" data-act="settle">Acertar contas</button>` : ''}</div>
     <div class="grid2b" style="margin:10px 0"><button class="btn" data-act="new-joint">+ Gasto</button><button class="btn" data-act="joint-list">+ Extrato / lista</button></div>`;
   h += list.length || sets.length ? `<div class="card" style="padding:2px 14px">${list.map(e => `<button class="row" data-act="${e.fixed ? 'item' : 'joint'}" data-id="${e.id}"><div class="l"><div>${esc(e.desc || catName(e.categoryId))}${e.fixed ? `<span class="tag ${e.pending ? 'fut' : ''}">${e.pending ? 'fixo por confirmar' : 'fixo'}</span>` : ''}</div><div class="mute">${fmtDate(e.date)} · ${esc(catName(e.categoryId))} · ${e.paidBy === 'me' ? 'pagaste tu' : `pagou ${esc(P)}`}</div></div><div class="r">${fmt(e.total)}<div class="mute" style="font-weight:500">a tua parte ${fmt(e.total * e.share)}</div></div></button>`).join('')}
-    ${sets.map(s => `<button class="row" data-act="settle-edit" data-id="${s.id}"><div class="l"><div>Acerto de contas <span class="tag">acerto</span></div><div class="mute">${fmtDate(s.date)} · ${s.from === 'partner' ? `${esc(P)} pagou-te` : `pagaste a ${esc(P)}`}</div></div><div class="r">⇄ ${fmt(s.amount)}</div></button>`).join('')}</div>` : '<div class="empty">Sem gastos em conjunto neste mês.</div>';
+    ${sets.map(s => `<button class="row" data-act="settle-edit" data-id="${s.id}"><div class="l"><div>${s.from === 'partner' ? `${esc(P)} pagou ${fmt(s.amount)}` : `Pagaste ${fmt(s.amount)} a ${esc(P)}`} <span class="tag">acerto</span></div><div class="mute">${fmtDate(s.date)} · contas acertadas</div></div><div class="r">⇄ ${fmt(s.amount)}</div></button>`).join('')}</div>` : '<div class="empty">Sem gastos em conjunto neste mês.</div>';
+  const hist = [...S.joint.settlements].sort((a, b) => b.date.localeCompare(a.date) || (b.at || 0) - (a.at || 0)).slice(0, 12);
+  if (hist.length) h += `<div class="card"><h3>Histórico de acertos</h3>${hist.map(s => `<div class="kv"><span>${fmtDate(s.date)} · ${s.from === 'partner' ? `${esc(P)} pagou` : `Pagaste a ${esc(P)}`}</span><b>${fmt(s.amount)}</b></div>`).join('')}</div>`;
   h += `<div class="mute" style="text-align:center;margin-top:10px">Por agora esta página está só no teu telemóvel. <button class="btn small" data-act="jname">Mudar nome (${esc(P)})</button></div>`;
   return h;
 }
@@ -1519,7 +1521,7 @@ function vSettings() {
     <button class="btn" data-act="example">Carregar exemplo</button><button class="btn danger" data-act="reset">Apagar tudo</button></div>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
   </details>
-  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 64</div>`;
+  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 65</div>`;
 }
 
 /* ---------- Formulários ---------- */
@@ -1891,7 +1893,7 @@ function render() {
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === view));
   applyTheme();
   $('#title').textContent = view === 'home' ? (S.theme.appName || TITLES.home) : TITLES[view];
-  $('#fab').hidden = !(view === 'home' || view === 'mov' || view === 'joint');
+  $('#fab').hidden = !(view === 'home' || view === 'mov');
   $('#main').innerHTML = { home: vHome, mov: vMov, joint: vJoint, plans: vPlans, wealth: vWealth, settings: vSettings }[view]();
 }
 
@@ -1938,7 +1940,6 @@ document.addEventListener('click', e => {
     case 'joint-list': openExtrato({ joint: true }); break;
     case 'settle': {
       const owed = jointOwed(), P = partner(); if (Math.abs(owed) < 0.01) break;
-      if (!confirm(owed > 0 ? `${P} pagou-te ${fmt(owed)}? Ficam as contas certas.` : `Pagaste ${fmt(-owed)} a ${P}? Ficam as contas certas.`)) break;
       S.joint.settlements.push({ id: uid(), at: Date.now(), amount: r2(Math.abs(owed)), from: owed > 0 ? 'partner' : 'me', date: todayStr(), accountId: defAcc() });
       commit(); break;
     }
