@@ -245,3 +245,5 @@ form[data-form="start"]+.mute{margin-top:6px}
 .catchip{display:inline-block;padding:1px 8px;border-radius:99px;background:var(--hl);border:1px solid var(--line);color:var(--ink);font-size:12.5px;cursor:pointer}
 .catchip:active{background:var(--pri-soft)}
 .accrow.single{grid-template-columns:1fr}
+.sheet.tall{min-height:min(88vh,760px)}
+@media (min-width:700px){.sheet.tall{min-height:min(80vh,720px)}}

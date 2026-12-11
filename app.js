@@ -1479,7 +1479,7 @@ function vSettings() {
     <button class="btn" data-act="example">Carregar exemplo</button><button class="btn danger" data-act="reset">Apagar tudo</button></div>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
   </details>
-  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 53</div>`;
+  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 54</div>`;
 }
 
 /* ---------- Formulários ---------- */
@@ -1522,6 +1522,7 @@ function openTx(id) {
     if (ty === 'transfer' && f.elements.toAccountId && !f.elements.toAccountId.value) { const o = S.accounts.find(a => a.id !== f.elements.accountId.value); if (o) f.elements.toAccountId.value = o.id; }
   };
   f.addEventListener('change', hint); hint();
+  f.closest('.sheet').classList.add('tall');
   if (!t) setTimeout(() => f.elements.amount.focus(), 60);
 }
 
