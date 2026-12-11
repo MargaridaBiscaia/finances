@@ -110,6 +110,34 @@ test('Lista colada: somas, vírgulas e datas no início da linha', `
   return [[r.length, 6], [r[0].total, 78], [r[2].total, 45], [r[3].total, 65.37], [r[3].date.d, 15], [r[3].date.m, 11], [r[5].total, 75]];
 `);
 
+test('Extrato: datas, valores com milhares, sinal e saldo', `
+  S = normalize(${base});
+  const r = parseStatement('10-12-2026 10-12-2026 COMPRA 4521 CONTINENTE LISBOA -45,30 € 1.651,42 €\\n09-12-2026 TRF ACCENTURE PORTUGAL 1.520,39 1.696,72\\n08/12/2026 MB WAY JOAO\\n -12,00  176,33');
+  return [[r.length, 3], [r[0].total, 45.3], [r[0].type === 'expense' ? 1 : 0, 1], [r[0].saldo, 1651.42], [r[1].total, 1520.39], [r[1].type === 'income' ? 1 : 0, 1], [r[2].total, 12], [+r[2].date.slice(8), 8]];
+`);
+
+test('Conjunto: a tua parte conta como gasto; quem deve a quem; acerto', `
+  S = normalize(${base});
+  S.accounts.find(x => x.id === 'san').snapshots.push({ id: 's1', date: '2026-03-01', value: 1000, at: 0 });
+  // pagaste 80 (50/50) e ele pagou 30 (50/50) → ele deve-te 40 − 15 = 25
+  S.joint.entries.push({ id: 'j1', date: '2026-03-05', desc: 'Continente', total: 80, categoryId: __C('Compras'), paidBy: 'me', share: 0.5, accountId: 'san' });
+  S.joint.entries.push({ id: 'j2', date: '2026-03-06', desc: 'Jantar', total: 30, categoryId: __C('Go out'), paidBy: 'partner', share: 0.5, accountId: '' });
+  MEMO.clear();
+  const s = summary('2026-03'), o1 = jointOwed();
+  const b1 = accValue(S.accounts.find(x => x.id === 'san'), '2026-03-10'); // 1000 − 400 renda − 80 pagos por ti
+  S.joint.settlements.push({ id: 'st', date: '2026-03-20', amount: 25, from: 'partner', accountId: 'san' });
+  MEMO.clear();
+  const b2 = accValue(S.accounts.find(x => x.id === 'san'), '2026-03-21');
+  return [[s.consumo, 455], [s.poupado, 545], [o1, 25], [jointOwed(), 0], [b1, 520], [b2, 545]];
+`);
+
+test('Repetidos: mesmo valor e data próxima é detetado; fixo no mesmo mês também', `
+  S = normalize(${base});
+  S.transactions.push({ id: 't1', type: 'expense', total: 45.3, split: 1, amount: 45.3, categoryId: __C('Compras'), date: '2026-03-10', note: 'Continente' });
+  const a = findDup({ type: 'expense', total: 45.3, date: '2026-03-12' }), b = findDup({ type: 'expense', total: 45.3, date: '2026-03-20' }), c = findDup({ type: 'expense', total: 400, date: '2026-03-15' });
+  return [[a && a.id === 't1' ? 1 : 0, 1], [b ? 1 : 0, 0], [c && c.src === 'r' ? 1 : 0, 1]];
+`);
+
 test('Juntar ficheiro duas vezes não duplica', `
   S = normalize(${base}); window.alert = () => {}; window.confirm = () => true;
   const d = { piggleMerge: true, transactions: [{ id: 'x1', type: 'expense', total: 10, split: 1, amount: 10, date: '2026-03-01', cat: { name: 'Compras' } }], recurring: [] };
