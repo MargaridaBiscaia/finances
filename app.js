@@ -869,7 +869,7 @@ function openExtrato(opts = {}) {
   const rowHTML = (r, i) => {
     const pctMode = r.split === 'pct';
     return `<div class="card xrow ${r.on ? '' : 'off'}" data-i="${i}">
-      <div class="xhead"><input class="xdesc" data-f="desc" value="${esc(r.desc)}"><button type="button" class="x" data-x="rm" title="Tirar esta linha" aria-label="Tirar esta linha">✕</button></div>
+      <div class="xhead"><input class="xdesc" data-f="desc" value="${esc(r.desc)}"><button type="button" class="x" data-x="rm" title="Apagar esta linha" aria-label="Apagar esta linha">✕</button></div>
       <div class="xgrid"><span class="dpick"><span class="dlabel">${fmtDate(r.date)}</span><input type="date" data-f="date" value="${r.date}"></span>
         <input data-f="total" inputmode="decimal" value="${String(r.total).replace('.', ',')}" class="xval">
         <div class="seg mini"><label><input type="radio" name="ty${i}" data-f="type" value="expense" ${r.type === 'expense' ? 'checked' : ''}><span>Despesa</span></label><label><input type="radio" name="ty${i}" data-f="type" value="income" ${r.type === 'income' ? 'checked' : ''}><span>Ganho</span></label></div></div>
@@ -884,11 +884,27 @@ function openExtrato(opts = {}) {
   };
   const draw = () => {
     const box = $('#xprev'); if (!box) return;
-    const n = rows.filter(r => r.on).length;
-    box.innerHTML = rows.length ? `<div class="sec-h" style="margin-top:14px">${rows.length} movimentos · confirma antes de adicionar</div>
+    const live = rows.map((r, i) => [r, i]).filter(([r]) => r.on), gone = rows.map((r, i) => [r, i]).filter(([r]) => !r.on);
+    // Resumo do que vai acontecer ao carregar em Adicionar
+    const k = { tx: 0, joint: 0, fixo: 0, xfer: 0, settle: 0, dup: 0, falta: 0 };
+    for (const [r] of live) {
+      if (!r.dest) k.falta++;
+      else if (r.dest.startsWith('rec:')) k.fixo++;
+      else if (r.dup) k.dup++;
+      else if (r.dest === 'xfer') k.xfer++;
+      else if (r.dest === 'settle') k.settle++;
+      else if (r.type === 'expense' && (r.scope === 'conjunto' || paidBy === 'partner')) k.joint++;
+      else k.tx++;
+    }
+    const pl = (n, a, b) => `${n} ${n === 1 ? a : b}`;
+    const resumo = [k.tx && pl(k.tx, 'movimento', 'movimentos'), k.joint && `${k.joint} no Conjunto`, k.fixo && pl(k.fixo, 'fixo confirmado', 'fixos confirmados'), k.xfer && pl(k.xfer, 'transferência', 'transferências'), k.settle && pl(k.settle, 'acerto', 'acertos'), k.dup && `${k.dup} para "Por confirmar" (${k.dup === 1 ? 'parece repetido' : 'parecem repetidos'})`].filter(Boolean);
+    box.innerHTML = rows.length ? `<div class="sec-h" style="margin-top:14px">${live.length} movimentos · confirma antes de adicionar</div>
       ${saldoInfo && paidBy === 'me' ? `<label class="bk" style="margin:6px 0"><input type="checkbox" id="xsaldo" checked><span>Atualizar o saldo da conta para <b>${fmt(saldoInfo.value)}</b> (${fmtDate(saldoInfo.date)})</span></label>` : ''}
-      <div class="mute">Toca em ✕ para tirar uma linha que não queres adicionar.</div>${rows.map(rowHTML).join('')}<div class="mute">${n} movimentos para adicionar. Os parecidos com algo já registado vão para "Por confirmar" na Home.</div>` : '<div class="empty">Não encontrei movimentos com valores.</div>';
+      <div class="mute">Toca em ✕ para apagar uma linha; vai para "Apagados", no fim, e podes repô-la.</div>${live.map(([r, i]) => rowHTML(r, i)).join('')}
+      ${gone.length ? `<div class="sec-h" style="margin-top:14px">Apagados (${gone.length})</div>${gone.map(([r, i]) => `<div class="xgone"><span>${esc(r.desc)} · ${fmtDate(r.date)} · ${fmt(num(r.total))}</span><button type="button" class="btn small" data-x="restore" data-i="${i}">↺ Repor</button></div>`).join('')}` : ''}
+      <div class="card xsum"><b>Ao carregar em Adicionar:</b><div>${resumo.join(' · ') || 'nada para adicionar'}</div>${k.falta ? `<div class="warn">Falta escolher a categoria de ${k.falta} ${k.falta === 1 ? 'linha' : 'linhas'}.</div>` : ''}</div>` : '<div class="empty">Não encontrei movimentos com valores.</div>';
   };
+
   const dupType = r => r.dest === 'xfer' ? 'transfer' : r.dest === 'settle' ? 'settle' : r.type;
   const refreshDup = r => { r.dup = r.dest.startsWith('rec:') ? null : findDup({ type: dupType(r), total: num(r.total), date: r.date }); };
   const f = openModal({
@@ -978,7 +994,8 @@ function openExtrato(opts = {}) {
   box.addEventListener('click', e => {
     const b = e.target.closest('[data-x]'); if (!b) return; e.preventDefault();
     const r = rowOf(e), i = rows.indexOf(r);
-    if (b.dataset.x === 'rm') rows.splice(i, 1);
+    if (b.dataset.x === 'restore') { rows[+b.dataset.i].on = true; draw(); return; }
+    if (b.dataset.x === 'rm') r.on = false;
     else if (b.dataset.x === 'split') { r.split = b.dataset.v === 'pct' ? 'pct' : +b.dataset.v; if (r.split !== 'pct') localStorage.setItem('piggle.split', r.split); }
     else if (b.dataset.x === 'share') r.share = +b.dataset.v;
     else if (b.dataset.x === 'cut') {
@@ -1490,7 +1507,7 @@ function vSettings() {
     <button class="btn" data-act="example">Carregar exemplo</button><button class="btn danger" data-act="reset">Apagar tudo</button></div>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
   </details>
-  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 58</div>`;
+  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 59</div>`;
 }
 
 /* ---------- Formulários ---------- */

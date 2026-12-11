@@ -251,3 +251,6 @@ form[data-form="start"]+.mute{margin-top:6px}
 /* Todas as janelas com a mesma altura fixa: não encolhem nem crescem; o conteúdo desliza por dentro. */
 .sheet{height:min(90vh,820px);max-height:none}
 @media (min-width:700px){.sheet{height:min(84vh,760px)}}
+.xgone{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 4px;border-bottom:1px dashed var(--line);font-size:14px;color:var(--mute)}
+.xgone span{text-decoration:line-through;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.xsum{margin-top:12px;font-size:14px}
