@@ -308,3 +308,6 @@ form[data-form="start"]+.mute{margin-top:6px}
 .row .l .sub .tag{margin-left:0}
 .goal .sub{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0}
 .goal .sub .tag{margin-left:0}
+.r .rtag{margin-top:4px;text-align:right;line-height:1}
+.r .rtag:empty{display:none}
+.r .rtag .tag{margin-left:0}
