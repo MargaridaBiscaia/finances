@@ -259,3 +259,11 @@ form[data-form="start"]+.mute{margin-top:6px}
 #tabs button{max-width:none;min-width:0;width:100%}
 #tabs button span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (min-width:640px){#tabs{left:50%;transform:translateX(-50%);width:100%}}
+/* Nomes sempre inteiros e fixos: o separador ativo muda só de cor (sem negrito), para não mexer na largura. */
+#tabs button span{overflow:visible;text-overflow:clip;font-size:10px;letter-spacing:-.1px}
+#tabs button.on{font-weight:400}
+#tabs button svg{width:24px;height:24px;flex:0 0 24px}
+#tabs button{padding:2px 0;align-items:center;justify-content:flex-start}
+/* Espaço igual ENTRE os separadores (o que o olho vê), em vez de colunas iguais. */
+#tabs{display:flex;justify-content:space-evenly;grid-template-columns:none}
+#tabs button{flex:0 0 auto;width:auto;padding:2px 2px}
