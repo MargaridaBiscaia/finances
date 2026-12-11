@@ -254,3 +254,8 @@ form[data-form="start"]+.mute{margin-top:6px}
 .xgone{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 4px;border-bottom:1px dashed var(--line);font-size:14px;color:var(--mute)}
 .xgone span{text-decoration:line-through;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .xsum{margin-top:12px;font-size:14px}
+/* Barra de baixo: 6 separadores com exatamente a mesma largura. */
+#tabs{display:grid;grid-template-columns:repeat(6,1fr);max-width:620px;margin:0 auto;left:0;right:0}
+#tabs button{max-width:none;min-width:0;width:100%}
+#tabs button span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (min-width:640px){#tabs{left:50%;transform:translateX(-50%);width:100%}}
