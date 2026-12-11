@@ -174,7 +174,7 @@ let view = 'home';
 let vm = curYM();
 const MEMO = new Map();
 const save = () => { MEMO.clear(); localStorage.setItem(KEY, JSON.stringify(S)); };
-const commit = () => { save(); render(); };
+const commit = () => { save(); render(); cloudSoon(); };
 
 /* ---------- Cálculos ---------- */
 const cat = id => S.categories.find(c => c.id === id);
@@ -1076,7 +1076,7 @@ function vJoint() {
     <div class="grid2b" style="margin:10px 0"><button class="btn" data-act="new-joint">+ Gasto</button><button class="btn" data-act="joint-list">+ Extrato / lista</button></div>`;
   h += list.length || sets.length ? `<div class="card" style="padding:2px 14px">${list.map(e => `<button class="row" data-act="${e.fixed ? 'item' : 'joint'}" data-id="${e.id}"><div class="l"><div>${esc(e.desc || catName(e.categoryId))}</div><div class="mute sub">${fmtDate(e.date)} · ${esc(catName(e.categoryId))} · ${e.paidBy === 'me' ? 'pagaste tu' : `pagou ${esc(P)}`}</div></div><div class="r">${fmt(e.total)}<div class="mute" style="font-weight:500">a tua parte ${fmt(e.total * e.share)}</div><div class="rtag">${e.fixed ? `<span class="tag ${e.pending ? 'fut' : ''}">${e.pending ? 'fixo por confirmar' : 'fixo'}</span>` : ''}</div></div></button>`).join('')}
     ${sets.map(s => `<button class="row" data-act="settle-edit" data-id="${s.id}"><div class="l"><div>${s.from === 'partner' ? `${esc(P)} pagou ${fmt(s.amount)}` : `Pagaste ${fmt(s.amount)} a ${esc(P)}`}</div><div class="mute sub">${fmtDate(s.date)} · contas acertadas</div></div><div class="r">⇄ ${fmt(s.amount)}<div class="rtag"><span class="tag">acerto</span></div></div></button>`).join('')}</div>` : '<div class="empty">Sem gastos em conjunto neste mês.</div>';
-  h += `<div class="mute" style="text-align:center;margin-top:10px">Por agora esta página está só no teu telemóvel. <button class="btn small" data-act="jname">Mudar nome (${esc(P)})</button></div>`;
+  h += `<div class="mute" style="text-align:center;margin-top:10px">${cloudFooter()}</div>`;
   return h;
 }
 // "A tua parte": [50%] [%] — com % aparece a caixa para escreveres a percentagem.
@@ -1510,16 +1510,16 @@ function vSettings() {
     <div class="mute">Positivo: poupado, ganhos, objetivo atingido. Negativo: excessos e valores abaixo de zero. Aviso: planos atrasados.</div></div>
     <button class="btn pri wide">Guardar aparência</button> <button type="button" class="btn wide" data-act="reset-look">Limpar ajustes finos</button></form>
   </details>
+  ${cloudSection()}
   <details class="card" ${op('data')} data-sec="data"><summary>Dados e cópia de segurança</summary>
     <form data-form="start" style="margin-top:8px">${field('Os dados começam em', monthIn('startMonth', firstYM()))}<button class="btn wide" style="margin-top:0">Guardar início</button></form>
     <div class="mute">Não se pode andar para meses antes deste. Movimentos anteriores deixam de contar.</div>
-    <button class="btn wide" data-act="reminder">Lembrete no calendário (dia 1 de cada mês)</button>
     <div class="note">Os dados ficam guardados apenas neste dispositivo. Para passar do telemóvel para o computador (ou fazer cópia de segurança), exporta aqui e importa no outro lado.</div>
     <div class="btns grid2b"><button class="btn" data-act="export">Exportar</button><button class="btn" data-act="import">Importar</button>
     <button class="btn" data-act="example">Carregar exemplo</button><button class="btn danger" data-act="reset">Apagar tudo</button></div>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
   </details>
-  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 71</div>`;
+  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 72</div>`;
 }
 
 /* ---------- Formulários ---------- */
@@ -1810,7 +1810,7 @@ function importData(file) {
       if (d && d.piggleMerge) return mergeData(d);
       if (!d || !Array.isArray(d.categories)) throw new Error('formato');
       if (!confirm('Substituir todos os dados atuais pelos do ficheiro?')) return;
-      S = normalize(d); vm = curYM(); commit(); alert('Dados importados.');
+      S = normalize(d); vm = curYM(); cloudForget(); commit(); alert('Dados importados.');
     } catch (e) { alert('Não consegui ler este ficheiro. Confirma que é um ficheiro .json exportado do Piggle ou enviado pelo Claude.'); }
   };
   rd.readAsText(file);
@@ -1945,7 +1945,7 @@ document.addEventListener('click', e => {
     }
     case 'settle-edit': openSettle(id); break;
     case 'jname': { const n = prompt('Nome da pessoa com quem partilhas', partner()); if (n && n.trim()) { S.joint.partner = n.trim(); commit(); } break; }
-    case 'reminder': downloadReminder(); break;
+    case 'cl-sync': case 'cl-pushon': case 'cl-pushoff': case 'cl-out': case 'cl-restart': cloudAct(b.dataset.act.slice(3)); break;
     case 'item': if (id.startsWith('r:')) { const [, rid, m] = id.split(':'); const r = S.recurring.find(x => x.id === rid); if (r && r.variable) openConfirm(r, m); else openRec(rid, m); } else openTx(id); break;
     case 'plan': openPlan(id); break;
     case 'new-plan': openPlanEdit(null, b.dataset.kind); break;
@@ -1963,8 +1963,8 @@ document.addEventListener('click', e => {
     case 'edit-palette': openPaletteEdit(id); break;
     case 'export': exportData(); break;
     case 'import': $('#importFile').click(); break;
-    case 'example': if (confirm('Substituir os dados atuais por dados de exemplo?')) { S = normalize(exampleState()); vm = curYM(); openSection = ''; commit(); view = 'home'; render(); } break;
-    case 'reset': if (confirm('Apagar todos os dados? Esta ação não se pode desfazer. Exporta primeiro se quiseres guardar.')) { S = normalize(baseState()); vm = curYM(); commit(); } break;
+    case 'example': if (confirm('Substituir os dados atuais por dados de exemplo?')) { S = normalize(exampleState()); cloudForget(); vm = curYM(); openSection = ''; commit(); view = 'home'; render(); } break;
+    case 'reset': if (confirm('Apagar todos os dados? Esta ação não se pode desfazer. Exporta primeiro se quiseres guardar.')) { S = normalize(baseState()); cloudForget(); vm = curYM(); commit(); } break;
   }
 });
 document.addEventListener('input', e => { if (e.target.name === 'custom') { e.target.form.querySelectorAll('input[name=color]').forEach(x => x.checked = false); } });
@@ -1972,6 +1972,7 @@ document.addEventListener('change', e => { if (e.target.classList?.contains('evo
 document.addEventListener('toggle', e => { if (e.target.matches?.('details[data-sec]') && e.target.open) openSection = e.target.dataset.sec; }, true);
 document.addEventListener('submit', e => {
   const f = e.target;
+  if (f.dataset.form?.startsWith('cl-')) { e.preventDefault(); cloudAct(f.dataset.form.slice(3), f); return; }
   if (f.dataset.form === 'start') { e.preventDefault(); S.startMonth = f.elements.startMonth.value || S.startMonth; vm = clampYM(vm); fy = Math.max(fy, +S.startMonth.slice(0, 4)); openSection = 'data'; commit(); return; }
   if (f.dataset.form === 'occ') { e.preventDefault(); S.forecast.occ = Math.max(0, r2(num(f.elements.occ.value))); commit(); return; }
   if (f.dataset.form === 'look') {
@@ -1989,8 +1990,227 @@ document.addEventListener('submit', e => {
   S.rules = v; openSection = 'rules'; commit();
 });
 
+/* ---------- Nuvem: Conjunto partilhado e notificações (Supabase) ---------- */
+// Só o Conjunto (gastos em conjunto, acertos e fixos partilhados) vai para o servidor. O resto fica neste dispositivo.
+// A chave abaixo é a chave pública do projeto: pode estar no código. A sessão fica guardada à parte e não entra nas exportações.
+const SB_URL = 'https://ppodgchckjistzlgblvx.supabase.co', SB_KEY = 'sb_publishable_CAu5EcFrDcNRfOeXwP7L6Q_rR7CJgNR';
+const VAPID_PUB = 'BEA_8WAMScPLMgGwPIjgzOH4-xd6diC1SLH0bIiY5742HNX9lV2dCL9jKmTnN6lTLtK939hGE1Eg88vnoZ7MQiA';
+const CKEY = 'piggle.cloud';
+let CL = (() => { try { return JSON.parse(localStorage.getItem(CKEY)) || {}; } catch (e) { return {}; } })();
+CL.sent = CL.sent || {};
+const csave = () => localStorage.setItem(CKEY, JSON.stringify(CL));
+let cMsg = '', cBusy = false, syncing = null, syncTimer = 0, refreshing = null;
+const cloudOn = () => !!(CL.at && CL.hid);
+const r4 = x => Math.round(x * 10000) / 10000;
+
+function sbErr(j, status) {
+  const m = String((j && (j.msg || j.message || j.error_description || j.error)) || '').toLowerCase();
+  if (m.includes('conjunto cheio')) return 'Este Conjunto já tem duas pessoas.';
+  if (m.includes('codigo invalido')) return 'Não encontrei nenhum Conjunto com esse código.';
+  if (m.includes('expired') || m.includes('invalid') && m.includes('token') || (j && j.error_code === 'otp_expired')) return 'Código errado ou expirado. Pede um novo.';
+  if (status === 429 || m.includes('rate limit') || m.includes('security purposes')) return 'Demasiados pedidos seguidos. Espera um minuto e tenta outra vez.';
+  return m ? `Erro do servidor: ${m}` : `Erro do servidor (${status}).`;
+}
+async function sbCall(path, opts = {}, auth = true) {
+  if (auth) await sbFresh();
+  const go = () => fetch(SB_URL + path, { ...opts, headers: { apikey: SB_KEY, 'Content-Type': 'application/json', ...(auth ? { Authorization: `Bearer ${CL.at}` } : {}), ...(opts.headers || {}) } });
+  let r;
+  try { r = await go(); if (r.status === 401 && auth && CL.rt) { CL.exp = 0; await sbFresh(); r = await go(); } }
+  catch (e) { throw new Error('Sem ligação à internet. Tenta mais tarde.'); }
+  const txt = await r.text(); let j = null; try { j = txt ? JSON.parse(txt) : null; } catch (e) { }
+  if (!r.ok) throw new Error(sbErr(j, r.status));
+  return j;
+}
+function setSession(j) { Object.assign(CL, { at: j.access_token, rt: j.refresh_token, exp: Date.now() + (j.expires_in || 3600) * 1000, uid: j.user?.id || CL.uid, email: j.user?.email || CL.email }); csave(); }
+async function sbFresh() {
+  if (CL.at && Date.now() < (CL.exp || 0) - 60000) return;
+  if (!CL.rt) throw new Error('Sessão terminada. Entra de novo.');
+  refreshing = refreshing || (async () => {
+    try { setSession(await sbCall('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: JSON.stringify({ refresh_token: CL.rt }) }, false)); }
+    catch (e) { if (!/internet/.test(e.message)) { CL.at = CL.rt = ''; csave(); throw new Error('A sessão expirou. Entra de novo com o teu email.'); } throw e; }
+    finally { refreshing = null; }
+  })();
+  return refreshing;
+}
+
+// Converte o Conjunto local em documentos, escritos do ponto de vista de quem os criou.
+const isMineDoc = o => !o.cb || o.cb === CL.uid;
+function jointDocs() {
+  const out = new Map();
+  for (const e of S.joint.entries) { const m = isMineDoc(e); out.set(e.id, { kind: 'entry', data: { date: e.date, desc: e.desc || '', total: e.total, cat: catName(e.categoryId), payerIsCreator: (e.paidBy === 'me') === m, shareCreator: r4(m ? e.share : 1 - e.share), at: e.at || 0 } }); }
+  for (const s of S.joint.settlements) { const m = isMineDoc(s); out.set(s.id, { kind: 'settle', data: { date: s.date, amount: s.amount, fromCreator: (s.from === 'me') === m, at: s.at || 0 } }); }
+  for (const r of S.recurring) if (r.joint && r.type === 'expense') {
+    const m = isMineDoc(r);
+    out.set(r.id, { kind: 'fixo', data: { name: r.name, amount: r.amount, variable: !!r.variable, day: r.day || 1, freq: r.freq || 1, start: r.start, end: r.end || null, offMonths: r.offMonths || [], skips: r.skips || [], actuals: r.actuals || {}, cat: catName(r.categoryId), payerIsCreator: (r.joint.paidBy === 'me') === m, shareCreator: r4(m ? r.joint.share : 1 - r.joint.share) } });
+  }
+  return out;
+}
+// Categoria pelo nome; se não existir, cria-a no grupo "Casa" (ou no primeiro grupo).
+function catForDoc(name, keep) {
+  if (keep && catName(keep) === name) return keep;
+  const k = norm(name || ''), c = S.categories.find(x => norm(x.name) === k); if (c) return c.id;
+  const g = S.groups.find(x => x.name === 'Casa') || S.groups[0], n = { id: uid(), groupId: g.id, name: name || 'Conjunto', kind: 'necessidade', budget: null };
+  S.categories.push(n); return n.id;
+}
+function applyDoc(d) {
+  const list = d.kind === 'entry' ? S.joint.entries : d.kind === 'settle' ? S.joint.settlements : S.recurring;
+  const i = list.findIndex(o => o.id === d.id), cur = i >= 0 ? list[i] : null, before = JSON.stringify(cur);
+  if (d.deleted) { if (cur) list.splice(i, 1); delete CL.sent[d.id]; return !!cur; }
+  const mine = d.created_by === CL.uid, x = d.data, own = v => mine ? !!v : !v, sh = v => r4(mine ? v : 1 - v);
+  let o;
+  if (d.kind === 'entry') o = { date: x.date, desc: x.desc, total: x.total, categoryId: catForDoc(x.cat, cur?.categoryId), paidBy: own(x.payerIsCreator) ? 'me' : 'partner', share: sh(x.shareCreator), at: x.at, accountId: cur?.accountId || '' };
+  else if (d.kind === 'settle') o = { date: x.date, amount: x.amount, from: own(x.fromCreator) ? 'me' : 'partner', at: x.at, accountId: cur?.accountId || defAcc() };
+  else o = { name: x.name, type: 'expense', amount: x.amount, variable: !!x.variable, day: x.day, freq: x.freq, start: x.start, end: x.end, offMonths: x.offMonths || [], skips: x.skips || [], actuals: x.actuals || {}, categoryId: catForDoc(x.cat, cur?.categoryId), joint: { paidBy: own(x.payerIsCreator) ? 'me' : 'partner', share: sh(x.shareCreator) }, split: 1, accountId: cur?.accountId || '', toAccountId: '' };
+  o.id = d.id; if (!mine) o.cb = d.created_by;
+  const first = d.kind === 'fixo' ? x.start : String(x.date || '').slice(0, 7);   // dados partilhados mais antigos que o início desta app
+  if (first && first < S.startMonth) S.startMonth = first;
+  if (cur) Object.assign(cur, o); else list.push(o);
+  const doc = jointDocs().get(d.id); if (doc) CL.sent[d.id] = { k: doc.kind, h: JSON.stringify(doc.data) };
+  return JSON.stringify(cur || null) !== before || !cur;
+}
+async function loadMembers() {
+  const rows = await sbCall('/rest/v1/members?select=household_id,user_id,name');
+  const me = rows.find(r => r.user_id === CL.uid);
+  if (!me) { CL.hid = ''; CL.code = ''; CL.members = []; csave(); return false; }
+  if (CL.hid !== me.household_id) { CL.hid = me.household_id; CL.sent = {}; CL.lastPull = null; }
+  CL.me = me.name; CL.members = rows.filter(r => r.household_id === CL.hid).map(r => r.name || 'Sem nome');
+  const other = rows.find(r => r.household_id === CL.hid && r.user_id !== CL.uid);
+  if (other && other.name && S.joint.partner !== other.name) { S.joint.partner = other.name; save(); }
+  if (!CL.code) { const h = await sbCall(`/rest/v1/households?select=code&id=eq.${CL.hid}`); CL.code = h[0]?.code || ''; }
+  csave(); return true;
+}
+// Recebe primeiro o que mudou no servidor e depois envia o que mudou aqui.
+function cloudSync() {
+  if (!cloudOn()) return Promise.resolve();
+  if (syncing) return syncing;
+  syncing = (async () => {
+    try {
+      await loadMembers(); if (!CL.hid) return;
+      const since = CL.lastPull ? new Date(Date.parse(CL.lastPull) - 10000).toISOString() : '';
+      const rows = await sbCall(`/rest/v1/joint_docs?select=id,kind,data,deleted,created_by,updated_at&household_id=eq.${CL.hid}&order=updated_at.asc${since ? `&updated_at=gte.${encodeURIComponent(since)}` : ''}`);
+      let changed = false; const local = jointDocs();
+      for (const d of rows) {
+        const l = local.get(d.id), s = CL.sent[d.id];
+        const dirty = s && (!l || JSON.stringify(l.data) !== s.h);   // mudou ou foi apagado aqui e ainda não foi enviado: fica o daqui
+        if (!dirty && applyDoc(d)) changed = true;
+        if (!CL.lastPull || d.updated_at > CL.lastPull) CL.lastPull = d.updated_at;
+      }
+      const now = jointDocs(), up = [];
+      for (const [id, l] of now) { const h = JSON.stringify(l.data); if (CL.sent[id]?.h !== h) up.push({ id, household_id: CL.hid, kind: l.kind, data: l.data, deleted: false }); }
+      for (const [id, s] of Object.entries(CL.sent)) if (!now.has(id)) up.push({ id, household_id: CL.hid, kind: s.k, data: {}, deleted: true });
+      for (let i = 0; i < up.length; i += 200) {
+        const part = up.slice(i, i + 200);
+        await sbCall('/rest/v1/joint_docs?on_conflict=id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(part) });
+        for (const u of part) if (u.deleted) delete CL.sent[u.id]; else CL.sent[u.id] = { k: u.kind, h: JSON.stringify(u.data) };
+      }
+      CL.lastSync = Date.now(); CL.err = ''; csave();
+      if (changed) { save(); if ($('#modal').hidden) render(); }
+      else if (view === 'joint' || view === 'settings') render();
+    } catch (e) { CL.err = e.message; csave(); }
+    finally { syncing = null; }
+  })();
+  return syncing;
+}
+function cloudSoon() { if (!cloudOn()) return; clearTimeout(syncTimer); syncTimer = setTimeout(cloudSync, 1500); }
+// Depois de importar ou apagar tudo: não apagar nada no servidor, voltar a receber o Conjunto inteiro.
+function cloudForget() { CL.sent = {}; CL.lastPull = null; csave(); }
+
+function b64u(s) { const p = '='.repeat((4 - s.length % 4) % 4), b = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, c => c.charCodeAt(0)); }
+async function pushEnable() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window))
+    throw new Error('Este browser não deixa receber notificações. No iPhone, abre a Piggle pelo ícone no ecrã principal (iOS 16.4 ou mais recente).');
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') throw new Error('As notificações não foram autorizadas. Podes mudar isso nas definições do telemóvel, em Notificações › Piggle.');
+  const reg = await navigator.serviceWorker.ready;
+  const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(VAPID_PUB) });
+  const j = sub.toJSON();
+  await sbCall('/rest/v1/push_subs?on_conflict=endpoint', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth }) });
+  CL.push = j.endpoint; csave();
+}
+async function pushDisable() {
+  try { const reg = await navigator.serviceWorker?.ready, sub = await reg?.pushManager?.getSubscription(); if (sub) await sub.unsubscribe(); } catch (e) { }
+  if (CL.push && CL.at) await sbCall(`/rest/v1/push_subs?endpoint=eq.${encodeURIComponent(CL.push)}`, { method: 'DELETE' }).catch(() => { });
+  CL.push = ''; csave();
+}
+
+const CLOUD_ACTS = {
+  async email(f) {
+    const email = f.elements.email.value.trim().toLowerCase(); if (!/^\S+@\S+\.\S+$/.test(email)) throw new Error('Escreve um email válido.');
+    await sbCall('/auth/v1/otp', { method: 'POST', body: JSON.stringify({ email, create_user: true }) }, false);
+    CL.pendingEmail = email; csave(); return `Enviei um código para ${email}. Pode demorar um minuto; vê também o spam.`;
+  },
+  async code(f) {
+    const token = f.elements.code.value.replace(/\s/g, ''); if (!/^\d{6,10}$/.test(token)) throw new Error('O código tem 6 algarismos.');
+    setSession(await sbCall('/auth/v1/verify', { method: 'POST', body: JSON.stringify({ type: 'email', email: CL.pendingEmail, token }) }, false));
+    CL.pendingEmail = ''; csave(); await loadMembers(); if (CL.hid) await cloudSync(); return '';
+  },
+  async create(f) {
+    const name = f.elements.me.value.trim(); if (!name) throw new Error('Escreve o teu nome.');
+    const r = await sbCall('/rest/v1/rpc/create_household', { method: 'POST', body: JSON.stringify({ p_name: name }) });
+    Object.assign(CL, { hid: r[0].id, code: r[0].code, sent: {}, lastPull: null }); csave(); await cloudSync();
+    return `Conjunto criado. Dá o código ${r[0].code} a ${partner()} para entrar.`;
+  },
+  async join(f) {
+    const name = f.elements.me.value.trim(), code = f.elements.code.value.trim().toUpperCase();
+    if (!name) throw new Error('Escreve o teu nome.'); if (code.length !== 6) throw new Error('O código do Conjunto tem 6 letras ou números.');
+    const r = await sbCall('/rest/v1/rpc/join_household', { method: 'POST', body: JSON.stringify({ p_code: code, p_name: name }) });
+    Object.assign(CL, { hid: r[0].id, code: r[0].code, sent: {}, lastPull: null }); csave(); await cloudSync(); return 'Entraste no Conjunto.';
+  },
+  async sync() { await cloudSync(); if (CL.err) throw new Error(CL.err); return ''; },
+  async pushon() { await pushEnable(); return 'Notificações ativas. Chegam no dia 1 de cada mês às 10h.'; },
+  async pushoff() { await pushDisable(); return 'Notificações desligadas neste dispositivo.'; },
+  async out() {
+    if (!confirm('Terminar sessão? Os dados ficam neste dispositivo, mas o Conjunto deixa de sincronizar.')) return '';
+    await pushDisable(); CL = { sent: {} }; csave(); return '';
+  },
+  async restart() { CL.pendingEmail = ''; csave(); return ''; },
+};
+async function cloudAct(name, f) {
+  if (cBusy) return; cBusy = true; cMsg = ''; openSection = 'cloud'; render();
+  try { cMsg = await CLOUD_ACTS[name](f); } catch (e) { cMsg = '⚠ ' + e.message; }
+  cBusy = false; render();
+}
+const hm = t => { const d = new Date(t); return `${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+function cloudSection() {
+  const dis = cBusy ? 'disabled' : '', P = partner();
+  let b = '';
+  if (!CL.at) {
+    b = CL.pendingEmail
+      ? `<form data-form="cl-code">${field(`Código enviado para ${esc(CL.pendingEmail)}`, `<input name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="123456">`)}<button class="btn pri wide" ${dis}>Entrar</button></form>
+         <button class="btn wide" data-act="cl-restart" ${dis}>Usar outro email</button>`
+      : `<div class="mute" style="margin-top:8px">Entra com o teu email para partilhar o Conjunto com ${esc(P)} e receber a notificação do dia 1 de cada mês. Recebes um código por email; não há palavra-passe.</div>
+         <form data-form="cl-email">${field('Email', `<input name="email" type="email" autocomplete="email" value="${esc(CL.email || '')}">`)}<button class="btn pri wide" ${dis}>Enviar código</button></form>`;
+  } else {
+    b = `<div class="kv"><span>Sessão</span><b>${esc(CL.email || '')}</b></div>`;
+    if (!CL.hid) b += `<div class="mute" style="margin-top:8px">Uma pessoa cria o Conjunto e dá o código à outra.</div>
+      <form data-form="cl-create">${field('O teu nome', `<input name="me" value="${esc(CL.me || '')}">`)}<button class="btn pri wide" ${dis}>Criar Conjunto</button></form>
+      <form data-form="cl-join"><div class="f2">${field('O teu nome', `<input name="me" value="${esc(CL.me || '')}">`)}${field('Código', `<input name="code" autocapitalize="characters" maxlength="6">`)}</div><button class="btn wide" ${dis}>Entrar com código</button></form>`;
+    else b += `<div class="kv"><span>Código do Conjunto</span><b>${esc(CL.code || '')}</b></div>
+      <div class="kv"><span>Pessoas</span><b>${esc((CL.members || []).join(' e '))}</b></div>
+      ${(CL.members || []).length < 2 ? `<div class="mute">Dá o código a ${esc(P)}: na app dele, Definições › Conjunto e notificações › Entrar com código.</div>` : ''}
+      <div class="kv"><span>Sincronizado</span><b>${CL.lastSync ? hm(CL.lastSync) : 'ainda não'}</b></div>
+      ${CL.err ? `<div class="mute neg">${esc(CL.err)}</div>` : ''}
+      <button class="btn wide" data-act="cl-sync" ${dis}>Sincronizar agora</button>`;
+    b += `<div class="sec-h" style="margin:14px 0 0">Notificações</div>
+      ${CL.push ? `<div class="mute">Ativas neste dispositivo: dia 1 de cada mês às 10h.</div><button class="btn wide" data-act="cl-pushoff" ${dis}>Desligar notificações</button>`
+        : `<div class="mute">Uma notificação no dia 1 de cada mês às 10h para atualizares as contas do mês anterior.</div><button class="btn pri wide" data-act="cl-pushon" ${dis}>Ativar notificações</button>`}
+      <button class="btn wide" data-act="cl-out" ${dis}>Terminar sessão</button>`;
+  }
+  return `<details class="card" ${openSection === 'cloud' ? 'open' : ''} data-sec="cloud"><summary>Conjunto e notificações</summary>
+    ${cBusy ? '<div class="note">A tratar…</div>' : cMsg ? `<div class="note">${esc(cMsg)}</div>` : ''}${b}</details>`;
+}
+const cloudFooter = () => cloudOn()
+  ? `Partilhado com ${esc(partner())}${CL.lastSync ? ` · sincronizado ${hm(CL.lastSync)}` : ''}${CL.err ? ` · <span class="neg">${esc(CL.err)}</span>` : ''}`
+  : `Por agora esta página está só neste dispositivo. <button class="btn small" data-act="tab" data-v="settings" data-open="cloud">Partilhar com ${esc(partner())}</button> <button class="btn small" data-act="jname">Mudar nome (${esc(partner())})</button>`;
+
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') cloudSync(); });
+setInterval(() => { if (document.visibilityState === 'visible') cloudSync(); }, 120000);
+// Tocar na notificação abre a Home.
+navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.go === 'home') { closeModal(); view = 'home'; vm = curYM(); render(); window.scrollTo(0, 0); } });
+
 // Sem zoom: o iOS ignora user-scalable, por isso bloqueia-se o gesto de aproximar.
 ['gesturestart', 'gesturechange'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
 render();
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+cloudSync();
 if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
