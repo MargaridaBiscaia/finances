@@ -879,8 +879,8 @@ function openExtrato(opts = {}) {
       ${r.dest === 'settle' ? `<div class="mute" style="margin-top:6px">${r.type === 'expense' ? `Pagaste a ${esc(partner())}` : `${esc(partner())} pagou-te`}: vai para o Conjunto como acerto.</div>` : ''}
       ${r.dest === 'xfer' || r.dest === 'settle' ? '' : r.type === 'expense' && r.dest.startsWith('rec:') && S.recurring.find(x => 'rec:' + x.id === r.dest)?.joint ? `<div class="mute" style="margin-top:6px">Fixo do Conjunto: confirma o total; a tua parte é ${pct(S.recurring.find(x => 'rec:' + x.id === r.dest).joint.share * 100)}.</div>` : r.type === 'expense' && r.dest.startsWith('rec:') ? `<div class="chips"><span class="mute">Dividir</span>${[1, 2, 3, 4].map(n => `<button type="button" data-x="split" data-v="${n}" class="${r.split === n ? 'on' : ''}">${n}</button>`).join('')}<span class="mute">· confirma a tua parte no fixo</span></div>` : ''}
       ${r.type === 'expense' && !r.dest.startsWith('rec:') && r.dest !== 'xfer' && r.dest !== 'settle' ? `${paidBy === 'partner' ? '' : `<div class="seg mini" style="margin-top:8px"><label><input type="radio" name="sc${i}" data-f="scope" value="pessoal" ${r.scope === 'pessoal' ? 'checked' : ''}><span>Pessoal</span></label><label><input type="radio" name="sc${i}" data-f="scope" value="conjunto" ${r.scope === 'conjunto' ? 'checked' : ''}><span>Conjunto</span></label></div>`}
-        ${r.scope === 'pessoal' && paidBy !== 'partner' ? `<div class="chips"><span class="mute">Dividir</span>${[1, 2, 3, 4].map(n => `<button type="button" data-x="split" data-v="${n}" class="${r.split === n ? 'on' : ''}">${n}</button>`).join('')}<button type="button" data-x="split" data-v="pct" class="${pctMode ? 'on' : ''}">%</button>${pctMode ? `<input data-f="pct" inputmode="decimal" value="${r.pct}" class="xpct"><span class="mute">% é teu</span>` : ''}</div>`
-        : `<div class="chips"><span class="mute">A tua parte</span>${[50, 100, 0].map(n => `<button type="button" data-x="share" data-v="${n}" class="${+r.share === n ? 'on' : ''}">${n}%</button>`).join('')}<input data-f="share" inputmode="decimal" value="${r.share}" class="xpct"><span class="mute">% · vai para Conjunto</span></div>`}` : ''}
+        ${r.scope === 'pessoal' && paidBy !== 'partner' ? `<div class="chips"><span class="mute">Dividir</span>${[1, 2, 3, 4].map(n => `<button type="button" data-x="split" data-v="${n}" class="${r.split === n ? 'on' : ''}">${n}</button>`).join('')}<button type="button" data-x="split" data-v="pct" class="${pctMode ? 'on' : ''}">%</button>${pctMode ? `<input data-f="pct" inputmode="decimal" value="${r.pct}" class="xpct"><span class="mute">% é a tua parte</span>` : ''}</div>`
+        : `<div class="chips"><span class="mute">A tua parte</span><button type="button" data-x="share" data-v="50" class="${!r.shareCustom ? 'on' : ''}">50%</button><button type="button" data-x="share" data-v="pct" class="${r.shareCustom ? 'on' : ''}">%</button>${r.shareCustom ? `<input data-f="share" inputmode="decimal" value="${r.share}" class="xpct"><span class="mute">% é a tua parte</span>` : ''}</div><div class="mute">Vai para o Conjunto.</div>`}` : ''}
       <div class="xfoot">${r.dup ? `<span class="warn">Parece repetido: ${esc(r.dup.label)} ${fmtDate(r.dup.date)} ${fmt(r.dup.total)}. Vai para "Por confirmar".</span>` : ''}<button type="button" class="btn small" data-x="cut">Dividir linha</button></div></div>`;
   };
   const draw = () => {
@@ -998,7 +998,7 @@ function openExtrato(opts = {}) {
     if (b.dataset.x === 'restore') { rows[+b.dataset.i].on = true; draw(); return; }
     if (b.dataset.x === 'rm') r.on = false;
     else if (b.dataset.x === 'split') { r.split = b.dataset.v === 'pct' ? 'pct' : +b.dataset.v; if (r.split !== 'pct') localStorage.setItem('piggle.split', r.split); }
-    else if (b.dataset.x === 'share') r.share = +b.dataset.v;
+    else if (b.dataset.x === 'share') { if (b.dataset.v === 'pct') r.shareCustom = true; else { r.shareCustom = false; r.share = 50; } }
     else if (b.dataset.x === 'cut') {
       const tot = num(r.total), half = r2(tot / 2), g = r.grp || uid();
       r.grp = g; r.grpTotal = r.grpTotal || tot; r.total = r2(tot - half);
@@ -1079,12 +1079,22 @@ function vJoint() {
   h += `<div class="mute" style="text-align:center;margin-top:10px">Por agora esta página está só no teu telemóvel. <button class="btn small" data-act="jname">Mudar nome (${esc(P)})</button></div>`;
   return h;
 }
+// "A tua parte": [50%] [%] — com % aparece a caixa para escreveres a percentagem.
+const shareChips = (name, pctVal) => { const custom = Math.abs(pctVal - 50) > 0.001; return `<div class="chips sharechips"><span class="mute">A tua parte</span><button type="button" data-sc="50" class="${custom ? '' : 'on'}">50%</button><button type="button" data-sc="pct" class="${custom ? 'on' : ''}">%</button><span class="scbox" ${custom ? '' : 'hidden'}><input name="${name}" inputmode="decimal" value="${Math.round(pctVal * 10) / 10}" class="xpct"> <span class="mute">% é a tua parte</span></span></div>`; };
+function wireShareChips(f) {
+  f.querySelectorAll('.sharechips').forEach(box => box.addEventListener('click', e => {
+    const b = e.target.closest('[data-sc]'); if (!b) return; e.preventDefault();
+    box.querySelectorAll('[data-sc]').forEach(x => x.classList.toggle('on', x === b));
+    const sb = box.querySelector('.scbox'), inp = sb.querySelector('input');
+    if (b.dataset.sc === '50') { sb.hidden = true; inp.value = 50; } else { sb.hidden = false; inp.focus(); inp.select(); }
+  }));
+}
 function openJoint(id) {
   const e = id ? S.joint.entries.find(x => x.id === id) : null, P = partner();
   const d = e || { date: vm === curYM() ? todayStr() : `${vm}-15`, desc: '', total: '', categoryId: firstCat('expense'), paidBy: 'me', share: 0.5, accountId: defAcc() };
   const body = `<div class="seg">${[['me', 'Paguei eu'], ['partner', `Pagou ${esc(P)}`]].map(([v, l]) => `<label><input type="radio" name="paidBy" value="${v}" ${d.paidBy === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
     ${field('Valor total (€)', moneyIn('total', d.total, true))}
-    <div class="f"><span>A tua parte</span><div class="chips">${[50, 100, 0].map(n => `<button type="button" data-m="sh" data-v="${n}">${n}%</button>`).join('')}<input name="share" inputmode="decimal" value="${Math.round(d.share * 1000) / 10}" class="xpct"><span class="mute">%</span></div></div>
+    <div class="f">${shareChips('share', d.share * 100)}</div>
     ${field('Categoria', catSelect('categoryId', d.categoryId, { newOpt: false }))}
     <div class="f2">${field('Data', dateIn('date', d.date))}${field('Descrição', `<input name="desc" value="${esc(d.desc)}" placeholder="ex.: Continente">`)}</div>
     ${S.accounts.length ? `<div class="accme">${field('Sai da tua conta', accSelect('accountId', d.accountId || defAcc()))}</div>` : ''}`;
@@ -1100,6 +1110,7 @@ function openJoint(id) {
       vm = fd.date.slice(0, 7); commit();
     }
   });
+  wireShareChips(f);
   const up = () => { const a = f.querySelector('.accme'); if (a) a.hidden = f.elements.paidBy.value !== 'me'; };
   f.addEventListener('change', up); up();
 }
@@ -1508,7 +1519,7 @@ function vSettings() {
     <button class="btn" data-act="example">Carregar exemplo</button><button class="btn danger" data-act="reset">Apagar tudo</button></div>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
   </details>
-  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 62</div>`;
+  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 63</div>`;
 }
 
 /* ---------- Formulários ---------- */
@@ -1564,7 +1575,7 @@ function openRec(id, month) {
     + field('Valor total (€) — no caso de variar, é a estimativa inicial', moneyIn('amount', d.amount))
     + `<div class="onlyexp"><div class="seg">${[['me', 'Só meu'], ['joint', `Conjunto com ${esc(partner())}`]].map(([v, l]) => `<label><input type="radio" name="jscope" value="${v}" ${(d.joint ? 'joint' : 'me') === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
       <div class="jbox"><div class="seg">${[['me', 'Pago eu'], ['partner', `Paga ${esc(partner())}`]].map(([v, l]) => `<label><input type="radio" name="jpaid" value="${v}" ${(d.joint?.paidBy || 'me') === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
-      <div class="chips"><span class="mute">A tua parte</span>${[50, 100, 0].map(n => `<button type="button" data-m="jsh" data-v="${n}">${n}%</button>`).join('')}<input name="jshare" inputmode="decimal" value="${d.joint ? Math.round(d.joint.share * 1000) / 10 : 50}" class="xpct"><span class="mute">%</span></div>
+      ${shareChips('jshare', d.joint ? d.joint.share * 100 : 50)}
       <div class="mute">O valor acima é o total da conta. Só a tua parte conta como gasto teu; o resto entra nas contas com ${esc(partner())}.</div></div></div>
     <div class="nojoint">${splitSeg(d.split || 1)}</div>`
     + field('Categoria', catSelect('categoryId', d.categoryId)) + newCatFields()
@@ -1594,6 +1605,7 @@ function openRec(id, month) {
       commit();
     }
   });
+  wireShareChips(f);
   const upJ = () => { const exp = f.elements.type.value === 'expense', jo = exp && f.elements.jscope?.value === 'joint'; f.querySelector('.onlyexp').hidden = !exp; f.querySelector('.jbox').hidden = !jo; f.querySelector('.nojoint').hidden = jo; };
   f.addEventListener('change', upJ); upJ();
   wireAcc(f);
