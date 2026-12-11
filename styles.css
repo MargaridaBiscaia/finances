@@ -267,3 +267,6 @@ form[data-form="start"]+.mute{margin-top:6px}
 /* Espaço igual ENTRE os separadores (o que o olho vê), em vez de colunas iguais. */
 #tabs{display:flex;justify-content:space-evenly;grid-template-columns:none}
 #tabs button{flex:0 0 auto;width:auto;padding:2px 2px}
+.pendrow{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line)}
+.pendrow .row{border-bottom:0;flex:1;min-width:0}
+.okbtn{width:40px;height:40px;border-radius:50%;padding:0;font-size:18px;flex:0 0 40px}
