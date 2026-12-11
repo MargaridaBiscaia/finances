@@ -473,7 +473,7 @@ const moneyIn = (name, v, big = false) => `<input name="${name}" inputmode="deci
 /* ---------- Modal ---------- */
 function openModal({ title, body, submit, handlers = {}, extra = '', submitLabel = 'Guardar' }) {
   const m = $('#modal');
-  m.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><div class="sh-h"><h2>${esc(title)}</h2><span class="sh-b">${handlers.del ? '<button type="button" class="x del" data-m="del" aria-label="Apagar" title="Apagar"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>' : ''}<button type="button" class="x" data-close aria-label="Fechar">✕</button></span></div>
+  m.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><div class="sh-h"><h2>${esc(title)}</h2><span class="sh-b">${handlers.del && extra.includes('data-m="del"') ? '<button type="button" class="x del" data-m="del" aria-label="Apagar" title="Apagar"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>' : ''}<button type="button" class="x" data-close aria-label="Fechar">✕</button></span></div>
     <form id="mf" novalidate>${body}<div class="actions">${extra}${submit ? `<button class="pri" type="submit">${submitLabel}</button>` : ''}</div></form></div>`;
   m.hidden = false; document.body.classList.add('noscroll');
   const f = $('#mf');
@@ -1479,17 +1479,17 @@ function vSettings() {
     <button class="btn" data-act="example">Carregar exemplo</button><button class="btn danger" data-act="reset">Apagar tudo</button></div>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
   </details>
-  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 52</div>`;
+  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 53</div>`;
 }
 
 /* ---------- Formulários ---------- */
 function openTx(id) {
   const t = id ? S.transactions.find(x => x.id === id) : null;
   const d = t || { type: 'expense', amount: '', categoryId: firstCat('expense'), date: vm === curYM() ? todayStr() : `${vm}-01`, note: '', planId: '', tripId: '', split: lastSplit() };
-  const body = typeSeg(d.type, true) + field('Valor total (€)', moneyIn('amount', t ? (t.total ?? t.amount) : '', true)) + `<div class="notransfer">${splitSeg(d.split || 1)}${field('Categoria', catSelect('categoryId', d.categoryId || firstCat('expense')))}${newCatFields()}</div>`
+  const body = typeSeg(d.type, true) + field('Valor total (€)', moneyIn('amount', t ? (t.total ?? t.amount) : '', true)) + `<div class="notransfer"><div class="onlyexpense">${splitSeg(d.split || 1)}</div>${field('Categoria', catSelect('categoryId', d.categoryId || firstCat('expense')))}${newCatFields()}</div>`
     + accFields(d) + `<div class="mute notransfer-hint" hidden>Uma transferência só muda o saldo das duas contas. Não conta como ganho nem como gasto.</div>`
     + `<div class="f2">${field('Data', dateIn('date', d.date))}${field('Nota', `<input name="note" value="${esc(d.note)}" placeholder="opcional">`)}</div>`
-    + (S.plans.length ? '<div class="notransfer">' + field('Associar a um plan (opcional)', `<select name="planId"><option value="">— nenhum —</option>${S.plans.map(p => `<option value="${p.id}" ${p.id === d.planId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>`) + '</div>' : '');
+    + (S.plans.length ? '<div class="notransfer onlyexpense">' + field('Associar a um plan (opcional)', `<select name="planId"><option value="">— nenhum —</option>${S.plans.map(p => `<option value="${p.id}" ${p.id === d.planId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>`) + '</div>' : '');
   const f = openModal({
     title: t ? 'Editar movimento' : 'Novo movimento', body,
     extra: t ? '<button type="button" class="danger" data-m="del">Apagar</button>' : '<button type="button" data-m="bulk">Extrato</button>',
@@ -1507,14 +1507,21 @@ function openTx(id) {
       }
       const tripId = '';
       const categoryId = resolveCat(fd); if (!categoryId) return false;
-      const split = +fd.split || 1;
+      const split = fd.type === 'income' ? 1 : (+fd.split || 1);
       const o = { type: fd.type, total: r2(amount), split, amount: r2(amount / split), categoryId, date: fd.date, note: (fd.note || '').trim(), planId: fd.planId || '', tripId, ...accPick({ ...fd, categoryId }) };
       if (t) Object.assign(t, o); else S.transactions.push({ id: uid(), at: Date.now(), ...o });
       vm = fd.date.slice(0, 7); commit();
     }
   });
   wireNewCat(f); wireTypeCat(f); wireSplit(f); wireAcc(f);
-  const hint = () => { f.querySelector('.notransfer-hint').hidden = f.elements.type.value !== 'transfer'; }; f.addEventListener('change', hint); hint();
+  const hint = () => {
+    const ty = f.elements.type.value;
+    f.querySelector('.notransfer-hint').hidden = ty !== 'transfer';
+    f.querySelectorAll('.onlyexpense').forEach(e => e.hidden = ty !== 'expense');
+    const row = f.querySelector('.accrow'); if (row) row.classList.toggle('single', f.querySelector('.tobox').hidden);
+    if (ty === 'transfer' && f.elements.toAccountId && !f.elements.toAccountId.value) { const o = S.accounts.find(a => a.id !== f.elements.accountId.value); if (o) f.elements.toAccountId.value = o.id; }
+  };
+  f.addEventListener('change', hint); hint();
   if (!t) setTimeout(() => f.elements.amount.focus(), 60);
 }
 
