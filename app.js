@@ -721,7 +721,7 @@ function parseStatement(text) {
 }
 // Linhas tipo Keep (sem data): "continente 78+14+45" → um movimento por valor.
 function parseKeep(text, date) {
-  return parseLines(text, true).map(r => ({ date: r.date ? `${r.date.y || date.slice(0, 4)}-${pad(r.date.m)}-${pad(r.date.d)}` : date, desc: r.name, total: r.total, type: 'expense', saldo: null }));
+  return parseLines(text, true).map(r => ({ date: r.date ? `${r.date.y || date.slice(0, 4)}-${pad(r.date.m)}-${pad(r.date.d)}` : date, desc: r.name.charAt(0).toUpperCase() + r.name.slice(1), total: r.total, type: 'expense', saldo: null }));
 }
 // Destino sugerido: fixo (para confirmar o valor) ou categoria. Também para ganhos.
 function guessRow(desc, type, m) {
@@ -765,11 +765,12 @@ function findDup(o) {
   return null;
 }
 function addEntity(kind, obj) { if (kind === 'joint') S.joint.entries.push(obj); else S.transactions.push(obj); }
-function openExtrato() {
-  const defDate = vm === curYM() ? todayStr() : `${vm}-15`;
-  const body = `<div class="mute">Cola o extrato do banco (cada movimento com data, descrição e valor) ou uma lista tipo Keep (<i>continente 78+14</i>). Depois confirma linha a linha.</div>
+function openExtrato(opts = {}) {
+  const joint = !!opts.joint, defDate = vm === curYM() ? todayStr() : `${vm}-15`;
+  let paidBy = 'me';
+  const body = (joint ? `<div class="seg" id="xpaid"><label><input type="radio" name="paidBy" value="me" checked><span>Paguei eu</span></label><label><input type="radio" name="paidBy" value="partner"><span>Pagou ${esc(partner())}</span></label></div>` : '') + `<div class="mute">Cola o extrato do banco (cada movimento com data, descrição e valor) ou uma lista tipo Keep (<i>continente 78+14</i>). Depois confirma linha a linha.</div>
     ${field('Extrato ou lista', '<textarea name="text" rows="7" placeholder="10-12-2026  COMPRA CONTINENTE  -45,30  1.651,42\n09-12-2026  TRF ACCENTURE  1.520,39  1.696,72"></textarea>')}
-    <div class="f2">${S.accounts.length ? field('Conta do extrato', accSelect('xacc', defAcc())) : ''}${field('Data (para listas sem data)', dateIn('xdate', defDate))}</div>
+    <div class="f2">${S.accounts.length ? `<div class="xaccbox">${field(joint ? 'A tua conta (se pagaste tu)' : 'Conta do extrato', accSelect('xacc', defAcc()))}</div>` : ''}${field('Data (para listas sem data)', dateIn('xdate', defDate))}</div>
     <button type="button" class="btn pri wide" data-m="read">Ler</button><div id="xprev"></div>`;
   let rows = [], saldoInfo = null;
   const P = () => S.joint.partner || 'André';
@@ -782,8 +783,9 @@ function openExtrato() {
         <input data-f="total" inputmode="decimal" value="${String(r.total).replace('.', ',')}" class="xval">
         <div class="seg mini"><label><input type="radio" name="ty${i}" data-f="type" value="expense" ${r.type === 'expense' ? 'checked' : ''}><span>−</span></label><label><input type="radio" name="ty${i}" data-f="type" value="income" ${r.type === 'income' ? 'checked' : ''}><span>+</span></label></div></div>
       <select data-f="dest" class="xdest">${destOptions(r.type, r.dest)}</select>
-      ${r.type === 'expense' && !r.dest.startsWith('rec:') ? `<div class="seg mini" style="margin-top:8px"><label><input type="radio" name="sc${i}" data-f="scope" value="pessoal" ${r.scope === 'pessoal' ? 'checked' : ''}><span>Pessoal</span></label><label><input type="radio" name="sc${i}" data-f="scope" value="conjunto" ${r.scope === 'conjunto' ? 'checked' : ''}><span>Conjunto</span></label></div>
-        ${r.scope === 'pessoal' ? `<div class="chips"><span class="mute">Dividir</span>${[1, 2, 3, 4].map(n => `<button type="button" data-x="split" data-v="${n}" class="${r.split === n ? 'on' : ''}">${n}</button>`).join('')}<button type="button" data-x="split" data-v="pct" class="${pctMode ? 'on' : ''}">%</button>${pctMode ? `<input data-f="pct" inputmode="decimal" value="${r.pct}" class="xpct"><span class="mute">% é teu</span>` : ''}</div>`
+      ${r.type === 'expense' && r.dest.startsWith('rec:') ? `<div class="chips"><span class="mute">Dividir</span>${[1, 2, 3, 4].map(n => `<button type="button" data-x="split" data-v="${n}" class="${r.split === n ? 'on' : ''}">${n}</button>`).join('')}<span class="mute">· confirma a tua parte no fixo</span></div>` : ''}
+      ${r.type === 'expense' && !r.dest.startsWith('rec:') ? `${paidBy === 'partner' ? '' : `<div class="seg mini" style="margin-top:8px"><label><input type="radio" name="sc${i}" data-f="scope" value="pessoal" ${r.scope === 'pessoal' ? 'checked' : ''}><span>Pessoal</span></label><label><input type="radio" name="sc${i}" data-f="scope" value="conjunto" ${r.scope === 'conjunto' ? 'checked' : ''}><span>Conjunto</span></label></div>`}
+        ${r.scope === 'pessoal' && paidBy !== 'partner' ? `<div class="chips"><span class="mute">Dividir</span>${[1, 2, 3, 4].map(n => `<button type="button" data-x="split" data-v="${n}" class="${r.split === n ? 'on' : ''}">${n}</button>`).join('')}<button type="button" data-x="split" data-v="pct" class="${pctMode ? 'on' : ''}">%</button>${pctMode ? `<input data-f="pct" inputmode="decimal" value="${r.pct}" class="xpct"><span class="mute">% é teu</span>` : ''}</div>`
         : `<div class="chips"><span class="mute">A tua parte</span>${[50, 100, 0].map(n => `<button type="button" data-x="share" data-v="${n}" class="${+r.share === n ? 'on' : ''}">${n}%</button>`).join('')}<input data-f="share" inputmode="decimal" value="${r.share}" class="xpct"><span class="mute">% · vai para Conjunto</span></div>`}` : ''}
       <div class="xfoot">${r.dup ? `<span class="warn">Parece repetido: ${esc(r.dup.label)} ${fmtDate(r.dup.date)} ${fmt(r.dup.total)}. Vai para "Por confirmar".</span>` : ''}<button type="button" class="btn small" data-x="cut">Dividir linha</button></div></div>`;
   };
@@ -791,7 +793,7 @@ function openExtrato() {
     const box = $('#xprev'); if (!box) return;
     const n = rows.filter(r => r.on).length;
     box.innerHTML = rows.length ? `<div class="sec-h" style="margin-top:14px">${rows.length} movimentos · confirma antes de adicionar</div>
-      ${saldoInfo ? `<label class="bk" style="margin:6px 0"><input type="checkbox" id="xsaldo" checked><span>Atualizar o saldo da conta para <b>${fmt(saldoInfo.value)}</b> (${fmtDate(saldoInfo.date)})</span></label>` : ''}
+      ${saldoInfo && paidBy === 'me' ? `<label class="bk" style="margin:6px 0"><input type="checkbox" id="xsaldo" checked><span>Atualizar o saldo da conta para <b>${fmt(saldoInfo.value)}</b> (${fmtDate(saldoInfo.date)})</span></label>` : ''}
       ${rows.map(rowHTML).join('')}<div class="mute">${n} incluídos. Os parecidos com algo já registado vão para "Por confirmar" na Home.</div>` : '<div class="empty">Não encontrei movimentos com valores.</div>';
   };
   const refreshDup = r => { r.dup = r.dest.startsWith('rec:') ? null : findDup({ type: r.type, total: num(r.total), date: r.date }); };
@@ -805,7 +807,7 @@ function openExtrato() {
         saldoInfo = withSaldo.length ? withSaldo.reduce((a, r) => (r.date > a.date || (r.date === a.date && r.order < a.order)) ? r : a) : null;
         if (saldoInfo) saldoInfo = { value: saldoInfo.saldo, date: saldoInfo.date };
         const split1 = lastSplit();
-        rows = parsed.filter(r => r.date.slice(0, 7) >= firstYM()).map(r => ({ id: uid(), on: true, date: r.date, desc: r.desc, total: r.total, type: r.type, ...guessRow(r.desc, r.type, r.date.slice(0, 7)), split: isStatement(text) ? 1 : split1, pct: 50, share: 50 }));
+        rows = parsed.filter(r => r.date.slice(0, 7) >= firstYM()).map(r => ({ id: uid(), on: true, date: r.date, desc: r.desc, total: r.total, type: r.type, ...guessRow(r.desc, r.type, r.date.slice(0, 7)), ...(joint ? { scope: 'conjunto' } : {}), split: isStatement(text) ? 1 : split1, pct: 50, share: 50 }));
         rows.forEach(refreshDup);
         draw();
       }
@@ -824,12 +826,13 @@ function openExtrato() {
         if (w0) S.aliases[w0] = { dest: r.dest, scope: r.scope };
         if (r.dest.startsWith('rec:')) {
           const rec = S.recurring.find(x => 'rec:' + x.id === r.dest);
-          if (rec) { rec.actuals[m] = total; rec.skips = rec.skips.filter(x => x !== m); nRec++; }
+          const mine = r.split === 'pct' ? total * num(r.pct) / 100 : total / (+r.split || 1);
+          if (rec) { rec.actuals[m] = r2(mine * (rec.split || 1)); rec.skips = rec.skips.filter(x => x !== m); nRec++; }
           continue;
         }
         let kind, obj;
-        if (r.type === 'expense' && r.scope === 'conjunto') {
-          kind = 'joint'; obj = { id: uid(), at: Date.now(), date: r.date, desc: r.desc, total, categoryId: r.dest.slice(4), paidBy: 'me', share: Math.min(100, Math.max(0, num(r.share))) / 100, accountId: acc };
+        if (r.type === 'expense' && (r.scope === 'conjunto' || paidBy === 'partner')) {
+          kind = 'joint'; obj = { id: uid(), at: Date.now(), date: r.date, desc: r.desc, total, categoryId: r.dest.slice(4), paidBy, share: Math.min(100, Math.max(0, num(r.share))) / 100, accountId: paidBy === 'me' ? acc : '' };
         } else {
           const pc = r.split === 'pct' ? Math.min(100, Math.max(0, num(r.pct))) : null, sp = r.split === 'pct' ? 1 : (+r.split || 1);
           kind = 'tx'; obj = { id: uid(), at: Date.now(), type: r.type, total, split: sp, pct: pc, amount: r2(pc != null ? total * pc / 100 : total / sp), categoryId: r.dest.slice(4), date: r.date, note: r.desc, planId: '', tripId: '', accountId: acc, toAccountId: '' };
@@ -839,7 +842,7 @@ function openExtrato() {
         else { addEntity(kind, obj); kind === 'joint' ? nJoint++ : nAdd++; }
         S.extratoMonths[m] = true;
       }
-      if (saldoInfo && document.getElementById('xsaldo')?.checked) {
+      if (paidBy === 'me' && saldoInfo && document.getElementById('xsaldo')?.checked) {
         const a = S.accounts.find(x => x.id === acc);
         if (a) { const est = accValue(a, saldoInfo.date); a.snapshots.push({ id: uid(), at: Date.now() + 1, date: saldoInfo.date, value: r2(saldoInfo.value), diff: a.snapshots.length ? r2(saldoInfo.value - est) : null }); }
       }
@@ -848,6 +851,7 @@ function openExtrato() {
     }
   });
   const box = f.querySelector('#xprev');
+  if (joint) f.querySelectorAll('input[name=paidBy]').forEach(x => x.addEventListener('change', () => { paidBy = f.elements.paidBy.value; const ab = f.querySelector('.xaccbox'); if (ab) ab.hidden = paidBy !== 'me'; draw(); }));
   const rowOf = e => { const el = e.target.closest('.xrow'); return el ? rows[+el.dataset.i] : null; };
   box.addEventListener('input', e => {
     const r = rowOf(e), fld = e.target.dataset.f; if (!r || !fld) return;
@@ -939,7 +943,7 @@ function vJoint() {
     <div class="card"><h3>Contas entre os dois</h3><div class="owe ${owed > 0 ? 'pos' : owed < 0 ? 'neg' : ''}">${Math.abs(owed) < 0.01 ? 'Contas certas' : owed > 0 ? `${esc(P)} deve-te ${fmt(owed)}` : `Deves ${fmt(-owed)} a ${esc(P)}`}</div>
     <div class="mute">Conta tudo desde o início, incluindo acertos já feitos.</div>
     ${Math.abs(owed) >= 0.01 ? `<button class="btn pri wide" data-act="settle">Acertar contas</button>` : ''}</div>
-    <button class="btn wide" data-act="new-joint">+ Gasto em conjunto</button>`;
+    <div class="grid2b" style="margin:10px 0"><button class="btn" data-act="new-joint">+ Gasto</button><button class="btn" data-act="joint-list">+ Extrato / lista</button></div>`;
   h += list.length || sets.length ? `<div class="card" style="padding:2px 14px">${list.map(e => `<button class="row" data-act="joint" data-id="${e.id}"><div class="l"><div>${esc(e.desc || catName(e.categoryId))}</div><div class="mute">${fmtDate(e.date)} · ${esc(catName(e.categoryId))} · ${e.paidBy === 'me' ? 'pagaste tu' : `pagou ${esc(P)}`}</div></div><div class="r">${fmt(e.total)}<div class="mute" style="font-weight:500">a tua parte ${fmt(e.total * e.share)}</div></div></button>`).join('')}
     ${sets.map(s => `<button class="row" data-act="settle-edit" data-id="${s.id}"><div class="l"><div>Acerto de contas <span class="tag">acerto</span></div><div class="mute">${fmtDate(s.date)} · ${s.from === 'partner' ? `${esc(P)} pagou-te` : `pagaste a ${esc(P)}`}</div></div><div class="r">⇄ ${fmt(s.amount)}</div></button>`).join('')}</div>` : '<div class="empty">Sem gastos em conjunto neste mês.</div>';
   h += `<div class="mute" style="text-align:center;margin-top:10px">Por agora esta página está só no teu telemóvel. <button class="btn small" data-act="jname">Mudar nome (${esc(P)})</button></div>`;
@@ -956,8 +960,8 @@ function openJoint(id) {
     ${S.accounts.length ? `<div class="accme">${field('Sai da tua conta', accSelect('accountId', d.accountId || defAcc()))}</div>` : ''}`;
   const f = openModal({
     title: e ? 'Gasto em conjunto' : 'Novo gasto em conjunto', body,
-    extra: e ? '<button type="button" class="danger" data-m="del">Apagar</button>' : '',
-    handlers: { sh(b, f) { f.elements.share.value = b.dataset.v; }, del() { if (confirm('Apagar este gasto em conjunto?')) { S.joint.entries = S.joint.entries.filter(x => x !== e); closeModal(); commit(); } } },
+    extra: e ? '<button type="button" class="danger" data-m="del">Apagar</button>' : '<button type="button" data-m="list">Extrato / lista</button>',
+    handlers: { list() { openExtrato({ joint: true }); }, sh(b, f) { f.elements.share.value = b.dataset.v; }, del() { if (confirm('Apagar este gasto em conjunto?')) { S.joint.entries = S.joint.entries.filter(x => x !== e); closeModal(); commit(); } } },
     submit(fd) {
       const total = num(fd.total); if (!(total > 0)) { alert('Indica o valor.'); return false; }
       if (!fd.date || fd.date.slice(0, 7) < firstYM()) { alert('Verifica a data.'); return false; }
@@ -1359,7 +1363,7 @@ function vSettings() {
     <button class="btn" data-act="example">Carregar exemplo</button><button class="btn danger" data-act="reset">Apagar tudo</button></div>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
   </details>
-  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 48</div>`;
+  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 49</div>`;
 }
 
 /* ---------- Formulários ---------- */
@@ -1754,6 +1758,7 @@ document.addEventListener('click', e => {
     case 'jynext': vm = addM(vm, 12); render(); break;
     case 'joint': openJoint(id); break;
     case 'new-joint': openJoint(); break;
+    case 'joint-list': openExtrato({ joint: true }); break;
     case 'settle': openSettle(); break;
     case 'settle-edit': openSettle(id); break;
     case 'jname': { const n = prompt('Nome da pessoa com quem partilhas', partner()); if (n && n.trim()) { S.joint.partner = n.trim(); commit(); } break; }
