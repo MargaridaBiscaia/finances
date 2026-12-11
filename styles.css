@@ -313,3 +313,10 @@ form[data-form="start"]+.mute{margin-top:6px}
 .r .rtag .tag{margin-left:0}
 /* Botão ✓ dos "Por confirmar": cor do fundo da app, com o ✓ na cor principal. */
 .okbtn.btn.pri{background:var(--bg);color:var(--pri);border:1px solid var(--line);font-weight:700}
+.pendrow{align-items:center}
+.pendrow .row{padding:10px 2px}
+.pendrow .okbtn{align-self:center}
+/* Valor sempre alinhado com a primeira linha do nome (em todas as listas). */
+.row{align-items:flex-start}
+.row .r{align-self:flex-start}
+.row .l>div:first-child,.row .r{line-height:1.35}

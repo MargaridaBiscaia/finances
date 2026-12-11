@@ -508,7 +508,7 @@ function vHome() {
   ${(() => { const pm = addM(curYM(), -1), day = +todayStr().slice(8); return day <= 7 && vm === curYM() && !S.extratoMonths[pm] && diffM(firstYM(), pm) >= 0 ? `<div class="card remind"><b>Novo mês!</b> Cola o extrato de ${MESES[+pm.slice(5) - 1]}, confirma os fixos e acerta contas com ${esc(partner())}.<button class="btn pri wide" data-act="extrato">Abrir Extrato</button></div>` : ''; })()}
   ${S.pendingDups.length || pend.length ? `<div class="card"><h3 style="font-weight:700;color:var(--warn)">Por confirmar</h3>
   ${S.pendingDups.length ? `<div class="sec-h" style="font-size:15px;margin:6px 0 2px">Possíveis repetidos (${S.pendingDups.length})</div><div class="mute">Cada par mostra o movimento novo do extrato e o que já estava registado. Escolhe o que fica.</div>${S.pendingDups.map(dupCard).join('')}` : ''}
-  ${pend.length ? `<div class="sec-h" style="font-size:15px;margin:12px 0 2px">Fixos com valor estimado (${pend.length})</div>` : ''}${!pend.length ? '' : `<div class="mute">Se o valor estimado estiver certo, carrega em ✓. Se não, toca no nome e escreve o real.</div>`}${pend.map(it => `<div class="pendrow"><button class="row" data-act="item" data-id="${it.id}"><div class="l"><div>${esc(it.note)}</div><div class="mute">estimado</div></div><div class="r">${amt(it)}</div></button><button class="btn small pri okbtn" data-act="qconfirm" data-id="${it.id}" aria-label="Confirmar ${esc(it.note)}">✓</button></div>`).join('')}
+  ${pend.length ? `<div class="sec-h" style="font-size:15px;margin:12px 0 2px">Fixos com valor estimado (${pend.length})</div>` : ''}${!pend.length ? '' : `<div class="mute">Se o valor estimado estiver certo, carrega em ✓. Se não, toca no nome e escreve o real.</div>`}${pend.map(it => `<div class="pendrow"><button class="row" data-act="item" data-id="${it.id}"><div class="l"><div>${esc(it.note)}</div><div class="mute sub">${esc(catName(it.categoryId))}</div></div><div class="r">${amt(it)}<div class="rtag"><span class="tag fut">estimado</span></div></div></button><button class="btn small pri okbtn" data-act="qconfirm" data-id="${it.id}" aria-label="Confirmar ${esc(it.note)}">✓</button></div>`).join('')}
   ${pend.length > 1 ? `<button class="btn wide" data-act="qconfirm-all" data-m="${vm}">✓ Confirmar todos</button>` : ''}</div>` : ''}
   <div class="card"><h3>Regra ${R.necessidade}/${R.desejo}/${R.poupanca}<button class="btn small" data-act="tab" data-v="settings" data-open="rules">Ajustar</button></h3>
     ${s.income ? ruleRow('necessidade', 'nec') + ruleRow('desejo', 'des') + ruleRow('poupanca', 'pou') : '<div class="mute">Ainda não há ganhos neste mês. Adiciona o teu salário em Definições › Despesas fixas.</div>'}
@@ -1519,7 +1519,7 @@ function vSettings() {
     <button class="btn" data-act="example">Carregar exemplo</button><button class="btn danger" data-act="reset">Apagar tudo</button></div>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
   </details>
-  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 70</div>`;
+  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 71</div>`;
 }
 
 /* ---------- Formulários ---------- */
