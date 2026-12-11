@@ -845,6 +845,8 @@ function findDup(o) {
   return null;
 }
 function addEntity(kind, obj) { if (kind === 'joint') S.joint.entries.push(obj); else if (kind === 'settle') S.joint.settlements.push(obj); else S.transactions.push(obj); }
+// Palavras que não identificam uma loja: não se aprendem sozinhas (só a descrição completa).
+const LEARN_STOP = ['compra', 'pagamento', 'trf', 'transf', 'transferencia', 'debito', 'credito', 'mbway', 'para', 'servicos', 'imposto', 'comissao', 'bancaria', 'reforco', 'movimento', 'descricao', 'confirma', 'banco', 'lisboa', 'porto', 'coimbra', 'braga', 'faro', 'aveiro', 'leiria', 'setubal'];
 function openExtrato(opts = {}) {
   const joint = !!opts.joint, defDate = vm === curYM() ? todayStr() : `${vm}-15`;
   let paidBy = 'me';
@@ -908,7 +910,7 @@ function openExtrato(opts = {}) {
         const total = r2(num(r.total)); if (!(total > 0)) continue;
         const m = r.date.slice(0, 7), key = norm(r.desc);
         S.aliases[key] = { dest: r.dest, scope: r.scope, acc2: r.acc2 || '' };
-        const w0 = key.split(' ').find(w => w.length >= 4 && !/^\d+$/.test(w) && !['compra', 'pagamento', 'trf', 'transferencia', 'debito', 'credito', 'mbway'].includes(w));
+        const w0 = key.split(' ').find(w => w.length >= 4 && !/^\d+$/.test(w) && !LEARN_STOP.includes(w));
         if (w0) S.aliases[w0] = { dest: r.dest, scope: r.scope, acc2: r.acc2 || '' };
         if (r.dest.startsWith('rec:')) {
           const rec = S.recurring.find(x => 'rec:' + x.id === r.dest);
@@ -1479,7 +1481,7 @@ function vSettings() {
     <button class="btn" data-act="example">Carregar exemplo</button><button class="btn danger" data-act="reset">Apagar tudo</button></div>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
   </details>
-  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 55</div>`;
+  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 56</div>`;
 }
 
 /* ---------- Formulários ---------- */

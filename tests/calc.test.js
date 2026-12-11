@@ -157,6 +157,14 @@ test('Fixo do Conjunto: renda 800 paga por ti a meias → gasto teu 400, conta �
   return [[s.consumo, 400], [item.total, 800], [accValue(S.accounts.find(x => x.id === 'san'), '2026-03-10'), 200], [jointOwed('2026-03-31'), 1200], [jointFixed('2026-03').length, 1]];
 `);
 
+test('Aprender: descrição completa e palavra da loja; nunca palavras genéricas como "transf"', `
+  S = normalize(${base});
+  S.aliases[norm('Transf. para Maria Exemplo')] = { dest: 'xfer', scope: 'pessoal', acc2: 'pou' };
+  S.aliases['moinho'] = { dest: 'cat:' + __C('Go out'), scope: 'pessoal' };
+  const a = guessRow('Transf. para Maria Exemplo', 'expense', '2026-03').dest, b = guessRow('Transf. para Outra Pessoa', 'expense', '2026-03').dest, c = guessRow('Moinho Velho Coimbra', 'expense', '2026-03').dest;
+  return [[a === 'xfer' ? 1 : 0, 1], [b === 'xfer' ? 1 : 0, 0], [c === 'cat:' + __C('Go out') ? 1 : 0, 1], [LEARN_STOP.includes('transf') ? 1 : 0, 1]];
+`);
+
 test('Juntar ficheiro duas vezes não duplica', `
   S = normalize(${base}); window.alert = () => {}; window.confirm = () => true;
   const d = { piggleMerge: true, transactions: [{ id: 'x1', type: 'expense', total: 10, split: 1, amount: 10, date: '2026-03-01', cat: { name: 'Compras' } }], recurring: [] };
