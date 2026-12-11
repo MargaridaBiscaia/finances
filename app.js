@@ -578,6 +578,20 @@ const SYN = {
   cafe: 'Café', farmacia: 'Farmácia', ginasio: 'Ginásio', propinas: 'Doutoramento', livro: 'Livros', livros: 'Livros',
   alojamento: 'Viagens', hotel: 'Viagens', airbnb: 'Viagens', voo: 'Viagens', voos: 'Viagens', booking: 'Viagens', viagem: 'Viagens',
 };
+// Lojas e serviços comuns em Portugal → nomes de categoria possíveis (usa a primeira que existir).
+const GO = ['Go out', 'Refeições fora', 'Restaurantes'], SUP = ['Compras', 'Supermercado'], FUEL = ['Gasolina', 'Combustível'];
+Object.assign(SYN, {
+  mercadona: SUP, lidl: SUP, aldi: SUP, minipreco: SUP, intermarche: SUP, spar: SUP, froiz: SUP, recheio: SUP, makro: SUP, celeiro: SUP, continente: SUP, pingo: SUP, auchan: SUP,
+  galp: FUEL, repsol: FUEL, cepsa: FUEL, prio: FUEL, bp: FUEL, shell: FUEL, alves: FUEL,
+  via: ['Portagens'], brisa: ['Portagens'], ascendi: ['Portagens'], portagem: ['Portagens'], estacionamento: ['Portagens', 'Carro'], parque: ['Portagens', 'Carro'],
+  uber: ['Transportes públicos', 'Transporte'], bolt: ['Transportes públicos', 'Transporte'], cp: ['Transportes públicos'], comboios: ['Transportes públicos'], metro: ['Transportes públicos'], smtuc: ['Transportes públicos'], carris: ['Transportes públicos'], flixbus: ['Transportes públicos', 'Viagem'],
+  glovo: GO, eats: GO, mcdonalds: GO, burger: GO, pizza: GO, sushi: GO, restaurante: GO, tasca: GO, cervejaria: GO, pastelaria: ['Café', ...GO], padaria: ['Café', ...SUP], cafe: ['Café', ...GO], starbucks: ['Café', ...GO], telepizza: GO, moinho: GO,
+  farmacia: ['Farmácia'], wells: ['Farmácia'], clinica: ['Consultas'], hospital: ['Consultas'], cuf: ['Consultas'], luz: ['Luz/água/gás'],
+  netflix: ['Streaming', 'Subscrições'], spotify: ['Streaming', 'Subscrições'], hbo: ['Streaming'], disney: ['Streaming'], apple: ['Software', 'Subscrições'], google: ['Software', 'Subscrições'], icloud: ['Software'],
+  ryanair: ['Viagem', 'Viagens'], easyjet: ['Viagem', 'Viagens'], tap: ['Viagem', 'Viagens'], vueling: ['Viagem', 'Viagens'], booking: ['Viagem', 'Viagens'], airbnb: ['Viagem', 'Viagens'], hotel: ['Viagem', 'Viagens'],
+  vodafone: ['Vodafone', 'Internet'], meo: ['Internet', 'Vodafone'], nos: ['Internet', 'Vodafone'], nowo: ['Internet'], digi: ['Internet'],
+  comissao: ['Comissões', 'Outros'], selo: ['Comissões', 'Outros'],
+});
 const catByName = n => [].concat(n).map(x => S.categories.find(c => norm(c.name) === norm(x))).find(Boolean);
 function parseLines(text, sepSums) {
   const out = [];
@@ -799,6 +813,12 @@ function guessRow(desc, type, m) {
   const g = guessDest(desc, m);
   return { dest: g.dest, scope: 'pessoal' };
 }
+// Se a categoria escolhida tem um fixo com este valor nesse mês, a linha é esse fixo (confirma-o em vez de duplicar).
+function preferRec(dest, total, type, date) {
+  if (!dest.startsWith('cat:')) return dest;
+  const m = date.slice(0, 7), it = monthItems(m).find(i => i.src === 'r' && i.type === type && i.categoryId === dest.slice(4) && Math.abs((i.total ?? r2(i.amount * (i.split || 1))) - total) < 0.01);
+  return it ? 'rec:' + it.rid : dest;
+}
 function destOptions(type, sel) {
   const recs = S.recurring.filter(r => r.type === type);
   let h = `<option value="">— escolhe a categoria —</option><optgroup label="Sem ser ganho nem gasto">${S.accounts.length > 1 ? `<option value="xfer" ${sel === 'xfer' ? 'selected' : ''}>⇄ Transferência entre as minhas contas</option>` : ''}<option value="settle" ${sel === 'settle' ? 'selected' : ''}>⇄ Acerto de contas com ${esc(partner())}</option></optgroup>`;
@@ -871,6 +891,7 @@ function openExtrato(opts = {}) {
         if (saldoInfo) saldoInfo = { value: saldoInfo.saldo, date: saldoInfo.date };
         const split1 = lastSplit();
         rows = parsed.filter(r => r.date.slice(0, 7) >= firstYM()).map(r => ({ id: uid(), on: true, date: r.date, desc: r.desc, total: r.total, type: r.type, ...guessRow(r.desc, r.type, r.date.slice(0, 7)), ...(joint ? { scope: 'conjunto' } : {}), split: stmt ? 1 : split1, pct: 50, share: 50 }));
+        rows.forEach(r => { r.dest = preferRec(r.dest, num(r.total), r.type, r.date); });
         rows.forEach(r => { const rec = r.dest.startsWith('rec:') && S.recurring.find(x => 'rec:' + x.id === r.dest); if (rec && !rec.joint) r.split = rec.split || 1; });
         rows.forEach(refreshDup);
         draw();
@@ -938,7 +959,7 @@ function openExtrato(opts = {}) {
     if (fld === 'on') { r.on = e.target.checked; draw(); }
     else if (fld === 'date') { r.date = e.target.value; refreshDup(r); draw(); }
     else if (fld === 'type') { r.type = e.target.value; r.dest = guessRow(r.desc, r.type, r.date.slice(0, 7)).dest; refreshDup(r); draw(); }
-    else if (fld === 'dest') { r.dest = e.target.value; { const rec = r.dest.startsWith('rec:') && S.recurring.find(x => 'rec:' + x.id === r.dest); if (rec && !rec.joint) r.split = rec.split || 1; } if (r.dest === 'xfer' && !r.acc2) r.acc2 = (S.accounts.find(a => a.id !== (f.elements.xacc?.value || defAcc())) || {}).id || ''; refreshDup(r); draw(); }
+    else if (fld === 'dest') { r.dest = preferRec(e.target.value, num(r.total), r.type, r.date); { const k = norm(r.desc); rows.forEach(x => { if (x !== r && !x.dest && norm(x.desc) === k && x.type === r.type) { x.dest = preferRec(e.target.value, num(x.total), x.type, x.date); x.acc2 = r.acc2; } }); } { const rec = r.dest.startsWith('rec:') && S.recurring.find(x => 'rec:' + x.id === r.dest); if (rec && !rec.joint) r.split = rec.split || 1; } if (r.dest === 'xfer' && !r.acc2) r.acc2 = (S.accounts.find(a => a.id !== (f.elements.xacc?.value || defAcc())) || {}).id || ''; refreshDup(r); draw(); }
     else if (fld === 'acc2') { r.acc2 = e.target.value; }
     else if (fld === 'scope') { r.scope = e.target.value; draw(); }
     else if (fld === 'total') refreshDup(r);
@@ -1081,6 +1102,21 @@ function downloadReminder() {
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
 
+// Mudar a categoria com um toque: lista de categorias por grupo; a app aprende para a próxima.
+function openCatPicker(ref) {
+  const [kind, id] = [ref.slice(0, 1), ref.slice(2)];
+  const obj = kind === 't' ? S.transactions.find(x => x.id === id) : S.joint.entries.find(x => x.id === id); if (!obj) return;
+  const inc = obj.type === 'income';
+  const body = `<div class="mute">${esc(obj.note || obj.desc || '')} · ${fmt(obj.total ?? obj.amount)}</div>` + S.groups.map(g => {
+    const cs = S.categories.filter(c => c.groupId === g.id && (inc ? c.kind === 'receita' : c.kind !== 'receita')); if (!cs.length) return '';
+    return `<div class="grp" style="font-size:14px">${esc(g.name)}</div><div class="chips">${cs.map(c => `<button type="button" data-m="pick" data-v="${c.id}" class="${c.id === obj.categoryId ? 'on' : ''}">${esc(c.name)}</button>`).join('')}</div>`;
+  }).join('');
+  openModal({ title: 'Categoria', body, handlers: { pick(b) {
+    obj.categoryId = b.dataset.v;
+    const key = norm(obj.note || obj.desc || ''); if (key) S.aliases[key] = { dest: 'cat:' + b.dataset.v, scope: kind === 'c' ? 'conjunto' : 'pessoal' };
+    closeModal(); commit();
+  } } });
+}
 function vMovMonth() {
   const s = summary(vm);
   if (!s.items.length) return `${msw()}<div class="empty">Sem movimentos neste mês.<br>Usa o botão + para adicionar.</div>`;
@@ -1088,10 +1124,10 @@ function vMovMonth() {
   let day = '';
   for (const it of s.items) {
     if (it.date !== day) { if (day) h += '</div>'; day = it.date; h += `<div class="day">${dateLabel(day)}</div><div class="card" style="padding:2px 14px">`; }
-    if (it.src === 'c') { h += `<button class="row" data-act="joint" data-id="${it.jid}"><div class="l"><div>${esc(it.note || catName(it.categoryId))}<span class="tag">conjunto</span></div><div class="mute">${esc(catName(it.categoryId))} · ${it.paidBy === 'me' ? 'pagaste tu' : `pagou ${esc(partner())}`}</div></div><div class="r">${amt(it)}<div class="mute" style="font-weight:500">a tua parte de ${fmt(it.total)}</div></div></button>`; continue; }
+    if (it.src === 'c') { h += `<button class="row" data-act="joint" data-id="${it.jid}"><div class="l"><div>${esc(it.note || catName(it.categoryId))}<span class="tag">conjunto</span></div><div class="mute"><span class="catchip" data-act="catpick" data-id="c:${it.jid}">${esc(catName(it.categoryId))} ▾</span> · ${it.paidBy === 'me' ? 'pagaste tu' : `pagou ${esc(partner())}`}</div></div><div class="r">${amt(it)}<div class="mute" style="font-weight:500">a tua parte de ${fmt(it.total)}</div></div></button>`; continue; }
     if (it.src === 'cs') { h += `<button class="row" data-act="settle-edit" data-id="${it.sid}"><div class="l"><div>${esc(it.note)}<span class="tag">acerto</span></div><div class="mute">não conta como ganho nem gasto</div></div><div class="r">⇄ ${fmt(it.amount)}</div></button>`; continue; }
     if (it.type === 'transfer') { const an = id => S.accounts.find(a => a.id === id)?.name || '?'; h += `<button class="row" data-act="item" data-id="${it.id}"><div class="l"><div>${esc(it.note || 'Transferência')}<span class="tag">transferência</span></div><div class="mute">${esc(an(it.accountId || defAcc()))} → ${esc(an(it.toAccountId))}</div></div><div class="r">⇄ ${fmt(it.amount)}</div></button>`; continue; }
-    h += `<button class="row" data-act="item" data-id="${it.id}"><div class="l"><div>${esc(it.note || catName(it.categoryId))}${it.src === 'r' ? (it.pending ? `<span class="tag fut">${it.future ? 'previsão' : 'por confirmar'}</span>` : '<span class="tag">fixo</span>') : ''}</div><div class="mute">${esc(catName(it.categoryId))}${it.tripId ? ` · ${esc(S.trips.find(x => x.id === it.tripId)?.name || '')}` : ''}</div></div><div class="r">${amt(it)}${it.joint && it.src === 'r' ? `<div class="mute" style="font-weight:500">conjunto · a tua parte de ${fmt(it.total)}</div>` : it.pct != null && it.pct < 100 ? `<div class="mute" style="font-weight:500">${String(it.pct).replace('.', ',')}% de ${fmt(it.total)}</div>` : it.split > 1 ? `<div class="mute" style="font-weight:500">/${it.split} de ${fmt(it.total ?? it.amount * it.split)}</div>` : ''}</div></button>`;
+    h += `<button class="row" data-act="item" data-id="${it.id}"><div class="l"><div>${esc(it.note || catName(it.categoryId))}${it.src === 'r' ? (it.pending ? `<span class="tag fut">${it.future ? 'previsão' : 'por confirmar'}</span>` : '<span class="tag">fixo</span>') : ''}</div><div class="mute">${it.src === 't' && it.type !== 'transfer' ? `<span class="catchip" data-act="catpick" data-id="t:${it.id}">${esc(catName(it.categoryId))} ▾</span>` : esc(catName(it.categoryId))}${it.tripId ? ` · ${esc(S.trips.find(x => x.id === it.tripId)?.name || '')}` : ''}</div></div><div class="r">${amt(it)}${it.joint && it.src === 'r' ? `<div class="mute" style="font-weight:500">conjunto · a tua parte de ${fmt(it.total)}</div>` : it.pct != null && it.pct < 100 ? `<div class="mute" style="font-weight:500">${String(it.pct).replace('.', ',')}% de ${fmt(it.total)}</div>` : it.split > 1 ? `<div class="mute" style="font-weight:500">/${it.split} de ${fmt(it.total ?? it.amount * it.split)}</div>` : ''}</div></button>`;
   }
   return h + '</div>';
 }
@@ -1443,7 +1479,7 @@ function vSettings() {
     <button class="btn" data-act="example">Carregar exemplo</button><button class="btn danger" data-act="reset">Apagar tudo</button></div>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
   </details>
-  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 51</div>`;
+  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 52</div>`;
 }
 
 /* ---------- Formulários ---------- */
@@ -1846,6 +1882,7 @@ document.addEventListener('click', e => {
     case 'jyprev': vm = clampYM(addM(vm, -12)); render(); break;
     case 'jynext': vm = addM(vm, 12); render(); break;
     case 'joint': openJoint(id); break;
+    case 'catpick': openCatPicker(id); break;
     case 'new-joint': openJoint(); break;
     case 'joint-list': openExtrato({ joint: true }); break;
     case 'settle': openSettle(); break;

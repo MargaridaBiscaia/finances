@@ -242,3 +242,5 @@ form[data-form="start"]+.mute{margin-top:6px}
 .owe{font-size:22px;font-weight:700;margin:4px 0}
 .remind{border-color:var(--warn)}
 #tabs button{font-size:10.5px}
+.catchip{display:inline-block;padding:1px 8px;border-radius:99px;background:var(--hl);border:1px solid var(--line);color:var(--ink);font-size:12.5px;cursor:pointer}
+.catchip:active{background:var(--pri-soft)}
