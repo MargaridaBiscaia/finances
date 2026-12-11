@@ -1519,7 +1519,7 @@ function vSettings() {
     <button class="btn" data-act="example">Carregar exemplo</button><button class="btn danger" data-act="reset">Apagar tudo</button></div>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
   </details>
-  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 63</div>`;
+  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 64</div>`;
 }
 
 /* ---------- Formulários ---------- */
@@ -1936,7 +1936,12 @@ document.addEventListener('click', e => {
     case 'qconfirm-all': { const m = b.dataset.m, list = summary(m).items.filter(it => it.pending); if (confirm(`Confirmar ${list.length} fixos com o valor estimado?`)) { list.forEach(it => { const r = S.recurring.find(x => x.id === it.rid); if (r) r.actuals[m] = estimate(r, m); }); commit(); } break; }
     case 'new-joint': openJoint(); break;
     case 'joint-list': openExtrato({ joint: true }); break;
-    case 'settle': openSettle(); break;
+    case 'settle': {
+      const owed = jointOwed(), P = partner(); if (Math.abs(owed) < 0.01) break;
+      if (!confirm(owed > 0 ? `${P} pagou-te ${fmt(owed)}? Ficam as contas certas.` : `Pagaste ${fmt(-owed)} a ${P}? Ficam as contas certas.`)) break;
+      S.joint.settlements.push({ id: uid(), at: Date.now(), amount: r2(Math.abs(owed)), from: owed > 0 ? 'partner' : 'me', date: todayStr(), accountId: defAcc() });
+      commit(); break;
+    }
     case 'settle-edit': openSettle(id); break;
     case 'jname': { const n = prompt('Nome da pessoa com quem partilhas', partner()); if (n && n.trim()) { S.joint.partner = n.trim(); commit(); } break; }
     case 'reminder': downloadReminder(); break;
