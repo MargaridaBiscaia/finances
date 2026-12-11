@@ -877,10 +877,10 @@ function openExtrato(opts = {}) {
       <select data-f="dest" class="xdest">${destOptions(r.type, r.dest)}</select>
       ${r.dest === 'xfer' ? `<div class="chips"><span class="mute">${r.type === 'expense' ? 'Vai para' : 'Vem de'}</span><select data-f="acc2" class="xdest" style="flex:1">${S.accounts.map(a => `<option value="${a.id}" ${a.id === r.acc2 ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></div>` : ''}
       ${r.dest === 'settle' ? `<div class="mute" style="margin-top:6px">${r.type === 'expense' ? `Pagaste a ${esc(partner())}` : `${esc(partner())} pagou-te`}: vai para o Conjunto como acerto.</div>` : ''}
-      ${r.dest === 'xfer' || r.dest === 'settle' ? '' : r.type === 'expense' && r.dest.startsWith('rec:') && S.recurring.find(x => 'rec:' + x.id === r.dest)?.joint ? `<div class="mute" style="margin-top:6px">Fixo do Conjunto: confirma o total; a tua parte é ${pct(S.recurring.find(x => 'rec:' + x.id === r.dest).joint.share * 100)}.</div>` : r.type === 'expense' && r.dest.startsWith('rec:') ? `<div class="chips"><span class="mute">Dividir</span>${[1, 2, 3, 4].map(n => `<button type="button" data-x="split" data-v="${n}" class="${r.split === n ? 'on' : ''}">${n}</button>`).join('')}<span class="mute">· confirma a tua parte no fixo</span></div>` : ''}
+      ${r.dest === 'xfer' || r.dest === 'settle' ? '' : r.type === 'expense' && r.dest.startsWith('rec:') && S.recurring.find(x => 'rec:' + x.id === r.dest)?.joint ? `<div class="mute" style="margin-top:6px">Fixo do Conjunto: confirma o total; a tua parte é ${pct(S.recurring.find(x => 'rec:' + x.id === r.dest).joint.share * 100)}.</div>` : r.type === 'expense' && r.dest.startsWith('rec:') ? `<div class="chips"><span class="mute">Dividir</span>${[1, 2, 3, 4].map(n => `<button type="button" data-x="split" data-v="${n}" class="${r.split === n ? 'on' : ''}">${n}</button>`).join('')}</div><div class="mute hint">Confirma a tua parte no fixo.</div>` : ''}
       ${r.type === 'expense' && !r.dest.startsWith('rec:') && r.dest !== 'xfer' && r.dest !== 'settle' ? `${paidBy === 'partner' ? '' : `<div class="seg mini" style="margin-top:8px"><label><input type="radio" name="sc${i}" data-f="scope" value="pessoal" ${r.scope === 'pessoal' ? 'checked' : ''}><span>Pessoal</span></label><label><input type="radio" name="sc${i}" data-f="scope" value="conjunto" ${r.scope === 'conjunto' ? 'checked' : ''}><span>Conjunto</span></label></div>`}
-        ${r.scope === 'pessoal' && paidBy !== 'partner' ? `<div class="chips"><span class="mute">Dividir</span>${[1, 2, 3, 4].map(n => `<button type="button" data-x="split" data-v="${n}" class="${r.split === n ? 'on' : ''}">${n}</button>`).join('')}<button type="button" data-x="split" data-v="pct" class="${pctMode ? 'on' : ''}">%</button>${pctMode ? `<input data-f="pct" inputmode="decimal" value="${r.pct}" class="xpct"><span class="mute">% é a tua parte</span>` : ''}</div>`
-        : `<div class="chips"><span class="mute">A tua parte</span><button type="button" data-x="share" data-v="50" class="${!r.shareCustom ? 'on' : ''}">50%</button><button type="button" data-x="share" data-v="pct" class="${r.shareCustom ? 'on' : ''}">%</button>${r.shareCustom ? `<input data-f="share" inputmode="decimal" value="${r.share}" class="xpct"><span class="mute">% é a tua parte</span>` : ''}</div><div class="mute">Vai para o Conjunto.</div>`}` : ''}
+        ${r.scope === 'pessoal' && paidBy !== 'partner' ? `<div class="chips"><span class="mute">Dividir</span>${[1, 2, 3, 4].map(n => `<button type="button" data-x="split" data-v="${n}" class="${r.split === n ? 'on' : ''}">${n}</button>`).join('')}<button type="button" data-x="split" data-v="pct" class="${pctMode ? 'on' : ''}">%</button>${pctMode ? `<input data-f="pct" inputmode="decimal" value="${r.pct}" class="xpct">` : ''}</div>${pctMode ? '<div class="mute hint">% é a tua parte</div>' : ''}`
+        : `<div class="chips"><span class="mute">A tua parte</span><button type="button" data-x="share" data-v="50" class="${!r.shareCustom ? 'on' : ''}">50%</button><button type="button" data-x="share" data-v="pct" class="${r.shareCustom ? 'on' : ''}">%</button>${r.shareCustom ? `<input data-f="share" inputmode="decimal" value="${r.share}" class="xpct">` : ''}</div><div class="mute hint">${r.shareCustom ? '% é a tua parte · ' : ''}Vai para o Conjunto.</div>`}` : ''}
       <div class="xfoot">${r.dup ? `<span class="warn">Parece repetido: ${esc(r.dup.label)} ${fmtDate(r.dup.date)} ${fmt(r.dup.total)}. Vai para "Por confirmar".</span>` : ''}<button type="button" class="btn small" data-x="cut">Dividir linha</button></div></div>`;
   };
   const draw = () => {
@@ -1071,24 +1071,22 @@ function vJoint() {
     <div class="grid2"><div class="stat"><small>Pagaste tu</small><b>${fmt(t.me)}</b></div><div class="stat"><small>Pagou ${esc(P)}</small><b>${fmt(t.him)}</b></div>
     <div class="stat"><small>A tua parte</small><b>${fmt(t.myShare)}</b></div><div class="stat"><small>Parte de ${esc(P)}</small><b>${fmt(t.hisShare)}</b></div></div></div>
     <div class="card"><h3>Contas entre os dois</h3><div class="owe ${owed > 0 ? 'pos' : owed < 0 ? 'neg' : ''}">${Math.abs(owed) < 0.01 ? 'Contas certas' : owed > 0 ? `${esc(P)} deve-te ${fmt(owed)}` : `Deves ${fmt(-owed)} a ${esc(P)}`}</div>
-    <div class="mute">Conta tudo desde o início, incluindo acertos já feitos.</div>
+    <div class="mute">${sets.length ? `Acertado em ${fmtDate(sets.at(-1).date)}: ${sets.at(-1).from === 'partner' ? `${esc(P)} pagou` : `pagaste`} ${fmt(sets.at(-1).amount)}. ` : ''}Conta tudo desde o início, incluindo acertos já feitos.</div>
     ${Math.abs(owed) >= 0.01 ? `<button class="btn pri wide" data-act="settle">Acertar contas</button>` : ''}</div>
     <div class="grid2b" style="margin:10px 0"><button class="btn" data-act="new-joint">+ Gasto</button><button class="btn" data-act="joint-list">+ Extrato / lista</button></div>`;
   h += list.length || sets.length ? `<div class="card" style="padding:2px 14px">${list.map(e => `<button class="row" data-act="${e.fixed ? 'item' : 'joint'}" data-id="${e.id}"><div class="l"><div>${esc(e.desc || catName(e.categoryId))}${e.fixed ? `<span class="tag ${e.pending ? 'fut' : ''}">${e.pending ? 'fixo por confirmar' : 'fixo'}</span>` : ''}</div><div class="mute">${fmtDate(e.date)} · ${esc(catName(e.categoryId))} · ${e.paidBy === 'me' ? 'pagaste tu' : `pagou ${esc(P)}`}</div></div><div class="r">${fmt(e.total)}<div class="mute" style="font-weight:500">a tua parte ${fmt(e.total * e.share)}</div></div></button>`).join('')}
     ${sets.map(s => `<button class="row" data-act="settle-edit" data-id="${s.id}"><div class="l"><div>${s.from === 'partner' ? `${esc(P)} pagou ${fmt(s.amount)}` : `Pagaste ${fmt(s.amount)} a ${esc(P)}`} <span class="tag">acerto</span></div><div class="mute">${fmtDate(s.date)} · contas acertadas</div></div><div class="r">⇄ ${fmt(s.amount)}</div></button>`).join('')}</div>` : '<div class="empty">Sem gastos em conjunto neste mês.</div>';
-  const hist = [...S.joint.settlements].sort((a, b) => b.date.localeCompare(a.date) || (b.at || 0) - (a.at || 0)).slice(0, 12);
-  if (hist.length) h += `<div class="card"><h3>Histórico de acertos</h3>${hist.map(s => `<div class="kv"><span>${fmtDate(s.date)} · ${s.from === 'partner' ? `${esc(P)} pagou` : `Pagaste a ${esc(P)}`}</span><b>${fmt(s.amount)}</b></div>`).join('')}</div>`;
   h += `<div class="mute" style="text-align:center;margin-top:10px">Por agora esta página está só no teu telemóvel. <button class="btn small" data-act="jname">Mudar nome (${esc(P)})</button></div>`;
   return h;
 }
 // "A tua parte": [50%] [%] — com % aparece a caixa para escreveres a percentagem.
-const shareChips = (name, pctVal) => { const custom = Math.abs(pctVal - 50) > 0.001; return `<div class="chips sharechips"><span class="mute">A tua parte</span><button type="button" data-sc="50" class="${custom ? '' : 'on'}">50%</button><button type="button" data-sc="pct" class="${custom ? 'on' : ''}">%</button><span class="scbox" ${custom ? '' : 'hidden'}><input name="${name}" inputmode="decimal" value="${Math.round(pctVal * 10) / 10}" class="xpct"> <span class="mute">% é a tua parte</span></span></div>`; };
+const shareChips = (name, pctVal) => { const custom = Math.abs(pctVal - 50) > 0.001; return `<div class="chips sharechips"><span class="mute">A tua parte</span><button type="button" data-sc="50" class="${custom ? '' : 'on'}">50%</button><button type="button" data-sc="pct" class="${custom ? 'on' : ''}">%</button><span class="scbox" ${custom ? '' : 'hidden'}><input name="${name}" inputmode="decimal" value="${Math.round(pctVal * 10) / 10}" class="xpct"></span></div><div class="mute hint schint" ${custom ? '' : 'hidden'}>% é a tua parte</div>`; };
 function wireShareChips(f) {
   f.querySelectorAll('.sharechips').forEach(box => box.addEventListener('click', e => {
     const b = e.target.closest('[data-sc]'); if (!b) return; e.preventDefault();
     box.querySelectorAll('[data-sc]').forEach(x => x.classList.toggle('on', x === b));
-    const sb = box.querySelector('.scbox'), inp = sb.querySelector('input');
-    if (b.dataset.sc === '50') { sb.hidden = true; inp.value = 50; } else { sb.hidden = false; inp.focus(); inp.select(); }
+    const sb = box.querySelector('.scbox'), inp = sb.querySelector('input'), hint = box.nextElementSibling?.classList.contains('schint') ? box.nextElementSibling : null;
+    if (b.dataset.sc === '50') { sb.hidden = true; inp.value = 50; if (hint) hint.hidden = true; } else { sb.hidden = false; if (hint) hint.hidden = false; inp.focus(); inp.select(); }
   }));
 }
 function openJoint(id) {
@@ -1151,7 +1149,7 @@ function openCatPicker(ref) {
   const inc = obj.type === 'income';
   const body = `<div class="mute">${esc(obj.note || obj.desc || '')} · ${fmt(obj.total ?? obj.amount)}</div>` + S.groups.map(g => {
     const cs = S.categories.filter(c => c.groupId === g.id && (inc ? c.kind === 'receita' : c.kind !== 'receita')); if (!cs.length) return '';
-    return `<div class="grp" style="font-size:14px">${esc(g.name)}</div><div class="chips">${cs.map(c => `<button type="button" data-m="pick" data-v="${c.id}" class="${c.id === obj.categoryId ? 'on' : ''}">${esc(c.name)}</button>`).join('')}</div>`;
+    return `<div class="grp" style="font-size:14px">${esc(g.name)}</div><div class="chips wrap">${cs.map(c => `<button type="button" data-m="pick" data-v="${c.id}" class="${c.id === obj.categoryId ? 'on' : ''}">${esc(c.name)}</button>`).join('')}</div>`;
   }).join('');
   openModal({ title: 'Categoria', body, handlers: { pick(b) {
     obj.categoryId = b.dataset.v;
@@ -1521,7 +1519,7 @@ function vSettings() {
     <button class="btn" data-act="example">Carregar exemplo</button><button class="btn danger" data-act="reset">Apagar tudo</button></div>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
   </details>
-  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 65</div>`;
+  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 67</div>`;
 }
 
 /* ---------- Formulários ---------- */
@@ -1939,8 +1937,10 @@ document.addEventListener('click', e => {
     case 'new-joint': openJoint(); break;
     case 'joint-list': openExtrato({ joint: true }); break;
     case 'settle': {
-      const owed = jointOwed(), P = partner(); if (Math.abs(owed) < 0.01) break;
-      S.joint.settlements.push({ id: uid(), at: Date.now(), amount: r2(Math.abs(owed)), from: owed > 0 ? 'partner' : 'me', date: todayStr(), accountId: defAcc() });
+      // Acerta o mês que estás a ver: data = hoje (mês atual) ou o último dia desse mês.
+      const isCur = vm === curYM(), [yy, mm] = ymParts(vm), date = isCur ? todayStr() : `${vm}-${pad(new Date(yy, mm, 0).getDate())}`;
+      const owed = jointOwed(isCur ? null : `${vm}-31`); if (Math.abs(owed) < 0.01) break;
+      S.joint.settlements.push({ id: uid(), at: Date.now(), amount: r2(Math.abs(owed)), from: owed > 0 ? 'partner' : 'me', date, accountId: defAcc() });
       commit(); break;
     }
     case 'settle-edit': openSettle(id); break;
