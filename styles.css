@@ -247,3 +247,6 @@ form[data-form="start"]+.mute{margin-top:6px}
 .accrow.single{grid-template-columns:1fr}
 .sheet.tall{min-height:min(88vh,760px)}
 @media (min-width:700px){.sheet.tall{min-height:min(80vh,720px)}}
+/* Todas as janelas com a mesma altura fixa: não encolhem nem crescem; o conteúdo desliza por dentro. */
+.sheet{height:min(90vh,820px);max-height:none}
+@media (min-width:700px){.sheet{height:min(84vh,760px)}}
