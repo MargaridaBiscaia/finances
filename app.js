@@ -473,7 +473,9 @@ const moneyIn = (name, v, big = false) => `<input name="${name}" inputmode="deci
 /* ---------- Modal ---------- */
 function openModal({ title, body, submit, handlers = {}, extra = '', submitLabel = 'Guardar' }) {
   const m = $('#modal');
-  m.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><div class="sh-h"><h2>${esc(title)}</h2><span class="sh-b">${handlers.del && extra.includes('data-m="del"') ? '<button type="button" class="x del" data-m="del" aria-label="Apagar" title="Apagar"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>' : ''}<button type="button" class="x" data-close aria-label="Fechar">✕</button></span></div>
+  const canDel = handlers.del && extra.includes('data-m="del"');
+  extra = extra.replace(/<button[^>]*data-m="del"[^>]*>[^<]*<\/button>/g, '');   // apagar só no caixote do lixo, em cima
+  m.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><div class="sh-h"><h2>${esc(title)}</h2><span class="sh-b">${canDel ? '<button type="button" class="x del" data-m="del" aria-label="Apagar" title="Apagar"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>' : ''}<button type="button" class="x" data-close aria-label="Fechar">✕</button></span></div>
     <form id="mf" novalidate>${body}<div class="actions">${extra}${submit ? `<button class="pri" type="submit">${submitLabel}</button>` : ''}</div></form></div>`;
   m.hidden = false; document.body.classList.add('noscroll');
   const f = $('#mf');
@@ -1520,7 +1522,7 @@ function vSettings() {
     <button class="btn" data-act="example">Carregar exemplo</button><button class="btn danger" data-act="reset">Apagar tudo</button></div>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
   </details>
-  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 73</div>`;
+  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 74</div>`;
 }
 
 /* ---------- Formulários ---------- */
@@ -1586,12 +1588,11 @@ function openRec(id, month) {
     + (r && r.skips.length ? `<div class="mute">Meses saltados: ${r.skips.map(ymShort).join(', ')} <button type="button" class="btn small" data-m="unskip">Repor</button></div>` : '');
   const f = openModal({
     title: r ? 'Editar fixo' : 'Novo fixo', body,
-    extra: (r && month ? `<button type="button" data-m="skip">Saltar ${ymShort(month)}</button>` : '') + (r ? '<button type="button" class="danger" data-m="del">Apagar</button>' : ''),
+    extra: r ? '<button type="button" data-m="del"></button>' : '',
     handlers: {
       jsh(b, f) { f.elements.jshare.value = b.dataset.v; },
-      skip() { r.skips.push(month); closeModal(); commit(); },
       unskip(b) { r.skips = []; b.parentElement.remove(); save(); render(); },
-      del() { if (confirm('Apagar este fixo? Deixa de aparecer em todos os meses, incluindo os passados. Para o terminar só a partir de agora, define antes a data de fim.')) { S.recurring = S.recurring.filter(x => x !== r); closeModal(); commit(); } }
+      ...(r ? { del: month ? () => skipMonth(r, month) : () => { if (confirm('Apagar este fixo? Deixa de aparecer em todos os meses, incluindo os passados. Para o terminar só a partir de agora, define antes a data de fim.')) { S.recurring = S.recurring.filter(x => x !== r); closeModal(); commit(); } } } : {})
     },
     submit(fd) {
       const amount = num(fd.amount);
@@ -1614,6 +1615,11 @@ function openRec(id, month) {
   wireNewCat(f); wireTypeCat(f);
 }
 
+// Apagar um fixo num só mês: os outros meses ficam. O fixo todo apaga-se em Definições › Despesas fixas.
+function skipMonth(r, m) {
+  if (!confirm(`Apagar ${r.name} de ${ymLabel(m)}? Os outros meses ficam. Para apagar o fixo todo, vai a Definições › Despesas fixas.`)) return;
+  if (!r.skips.includes(m)) r.skips.push(m); delete r.actuals[m]; closeModal(); commit();
+}
 function openConfirm(r, m) {
   const real = r.actuals[m], est = estimate(r, m);
   const body = `<div class="mute">${ymLabel(m)} · ${esc(catName(r.categoryId))}</div>
@@ -1622,10 +1628,10 @@ function openConfirm(r, m) {
     ${real != null ? `<div class="mute">Confirmado. A estimativa para este mês era ${fmt(est)}.</div>` : ''}`;
   const f = openModal({
     title: r.name, body, submitLabel: 'Confirmar',
-    extra: `<button type="button" data-m="edit">Editar fixo</button><button type="button" data-m="skip">Não houve</button>${real != null ? '<button type="button" data-m="undo">Usar estimativa</button>' : ''}`,
+    extra: `<button type="button" data-m="del"></button><button type="button" data-m="edit">Editar fixo</button>${real != null ? '<button type="button" data-m="undo">Usar estimativa</button>' : ''}`,
     handlers: {
       edit() { openRec(r.id, m); },
-      skip() { r.skips.push(m); delete r.actuals[m]; closeModal(); commit(); },
+      del() { skipMonth(r, m); },
       undo() { delete r.actuals[m]; closeModal(); commit(); }
     },
     submit(fd) { const a = num(fd.amount); if (a < 0) { alert('O valor não pode ser negativo.'); return false; } r.actuals[m] = r2(a); commit(); }
