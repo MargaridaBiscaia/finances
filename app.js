@@ -1072,8 +1072,7 @@ function vJoint() {
     <div class="stat"><small>A tua parte</small><b>${fmt(t.myShare)}</b></div><div class="stat"><small>Parte de ${esc(P)}</small><b>${fmt(t.hisShare)}</b></div></div></div>
     <div class="card"><h3>Contas entre os dois</h3><div class="owe ${owed > 0 ? 'pos' : owed < 0 ? 'neg' : ''}">${Math.abs(owed) < 0.01 ? 'Contas certas' : owed > 0 ? `${esc(P)} deve-te ${fmt(owed)}` : `Deves ${fmt(-owed)} a ${esc(P)}`}</div>
     <div class="mute">${sets.length ? `Acertado em ${fmtDate(sets.at(-1).date)}: ${sets.at(-1).from === 'partner' ? `${esc(P)} pagou` : `pagaste`} ${fmt(sets.at(-1).amount)}. ` : ''}Conta tudo desde o início, incluindo acertos já feitos.</div>
-    ${Math.abs(owed) >= 0.01 ? `<button class="btn pri wide" data-act="settle">Acertar contas</button>` : ''}</div>
-    <div class="grid2b" style="margin:10px 0"><button class="btn" data-act="new-joint">+ Gasto</button><button class="btn" data-act="joint-list">+ Extrato / lista</button></div>`;
+    ${Math.abs(owed) >= 0.01 ? `<button class="btn pri wide" data-act="settle">Acertar contas</button>` : ''}</div>`;
   h += list.length || sets.length ? `<div class="card" style="padding:2px 14px">${list.map(e => `<button class="row" data-act="${e.fixed ? 'item' : 'joint'}" data-id="${e.id}"><div class="l"><div>${esc(e.desc || catName(e.categoryId))}</div><div class="mute sub">${fmtDate(e.date)} · ${esc(catName(e.categoryId))} · ${e.paidBy === 'me' ? 'pagaste tu' : `pagou ${esc(P)}`}</div></div><div class="r">${fmt(e.total)}<div class="mute" style="font-weight:500">a tua parte ${fmt(e.total * e.share)}</div><div class="rtag">${e.fixed ? `<span class="tag ${e.pending ? 'fut' : ''}">${e.pending ? 'fixo por confirmar' : 'fixo'}</span>` : ''}</div></div></button>`).join('')}
     ${sets.map(s => `<button class="row" data-act="settle-edit" data-id="${s.id}"><div class="l"><div>${s.from === 'partner' ? `${esc(P)} pagou ${fmt(s.amount)}` : `Pagaste ${fmt(s.amount)} a ${esc(P)}`}</div><div class="mute sub">${fmtDate(s.date)} · contas acertadas</div></div><div class="r">⇄ ${fmt(s.amount)}<div class="rtag"><span class="tag">acerto</span></div></div></button>`).join('')}</div>` : '<div class="empty">Sem gastos em conjunto neste mês.</div>';
   h += `<div class="mute" style="text-align:center;margin-top:10px">${cloudFooter()}</div>`;
@@ -1498,10 +1497,12 @@ function vSettings() {
     <button class="btn pri wide" data-act="new-rec">+ Novo fixo</button>
   </details>
   <details class="card" ${op('look')} data-sec="look"><summary>Cores</summary>
-    <div class="f"><span>Paleta</span><div class="pals">${[...PALETTES.map(p => ({ id: p.id, name: p.name, v: DARK.matches ? p.dark : p.light, own: false })), ...S.theme.custom.map(x => ({ id: x.id, name: x.name, v: customVars(x.c), own: true }))].map(p => `
+    <div class="f"><span>Modo</span><div class="seg">${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']].map(([v, l]) => `<label><input type="radio" name="tmode" value="${v}" ${(S.theme.mode || 'auto') === v ? 'checked' : ''} data-act="tmode"><span>${l}</span></label>`).join('')}</div>
+      <div class="mute" style="margin-top:6px">Automático segue o modo do telemóvel.</div></div>
+    <div class="f"><span>Paleta</span><div class="pals">${[...PALETTES.map(p => ({ id: p.id, name: p.name, v: isDark() ? p.dark : p.light, own: false })), ...S.theme.custom.map(x => ({ id: x.id, name: x.name, v: customVars(x.c), own: true }))].map(p => `
       <div class="pal ${S.theme.palette === p.id ? 'on' : ''}"><button type="button" data-act="palette" data-id="${p.id}"><span class="strip">${swatchStrip(p.v)}</span><span class="pn">${esc(p.name)}</span></button>${p.own ? `<button type="button" class="btn small" data-act="edit-palette" data-id="${p.id}">Editar</button>` : ''}</div>`).join('')}</div>
       <button type="button" class="btn wide" data-act="new-palette">+ Criar paleta</button>
-      <div class="mute" style="margin-top:6px">As paletas prontas têm versão clara e escura, que segue o modo do iPhone. Escolher uma paleta limpa os ajustes finos abaixo.</div></div>
+      <div class="mute" style="margin-top:6px">As paletas prontas têm versão clara e escura, conforme o modo acima. Escolher uma paleta limpa os ajustes finos abaixo.</div></div>
     <form data-form="look"><div class="sec-h" style="margin:14px 0 0">Ajustes finos</div>${field('Nome no topo da Home', `<input name="appName" value="${esc(S.theme.appName)}">`)}
     <div class="f"><span>Cor principal</span><div class="swatches"><label title="Da paleta"><input type="radio" name="color" value="" ${!S.theme.color ? 'checked' : ''}><i style="background:${paletteVars().pri}"></i></label>${COLORS.map(c => `<label><input type="radio" name="color" value="${c}" ${S.theme.color === c ? 'checked' : ''}><i style="background:${c}"></i></label>`).join('')}
     <label class="custom"><input type="color" name="custom" value="${hexOf(S.theme.color || paletteVars().pri)}"><i>+</i></label></div></div>
@@ -1519,7 +1520,7 @@ function vSettings() {
     <button class="btn" data-act="example">Carregar exemplo</button><button class="btn danger" data-act="reset">Apagar tudo</button></div>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
   </details>
-  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 72</div>`;
+  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 73</div>`;
 }
 
 /* ---------- Formulários ---------- */
@@ -1833,11 +1834,13 @@ const PALETTES = [
     dark: { bg: '#141313', card: '#1F1D1D', ink: '#F5ECEA', mute: '#C9B6B9', line: '#332F30', pri: '#F59FBD', 'pri-soft': '#4A2A36', 'on-pri': '#2A1A1F', pos: '#8FE0BD', neg: '#FF9B8A', warn: '#F3C26B', 'k-nec': '#F2D0D6', 'k-des': '#F7B2A3', 'k-pou': '#F59FBD', hero: '#F59FBD', 'hero-ink': '#2A1A1F' } },
 ];
 const DARK = window.matchMedia('(prefers-color-scheme: dark)');
+// Modo claro/escuro: automático segue o telemóvel; claro ou escuro ficam fixos.
+const isDark = () => S.theme.mode === 'dark' || (S.theme.mode !== 'light' && DARK.matches);
 const lum = hex => { const n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map(v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
 // Paleta criada pela pessoa: 7 cores base; o resto é derivado.
 const BGS = { cinza: ['Cinza-claro', '#F4F5F2', '#FFFFFF'], areia: ['Areia', '#EDE8DC', '#F8F5EE'], pedra: ['Pedra', '#E7E1D4', '#F4F0E7'], branco: ['Branco', '#FFFFFF', '#F6F6F4'] };
 function customVars(c0) {
-  const b = BGS[c0.bgKey] || BGS.cinza, dark = DARK.matches;
+  const b = BGS[c0.bgKey] || BGS.cinza, dark = isDark();
   const c = { ...c0, bg: dark ? '#141414' : b[1], card: dark ? '#1F1F1F' : b[2], ink: dark && lum(c0.ink) < .3 ? '#EEEEEA' : c0.ink };
   const darkBg = dark;
   return { bg: c.bg, card: c.card, ink: c.ink, mute: `color-mix(in srgb, ${c.ink} 62%, ${c.bg})`, line: `color-mix(in srgb, ${c.ink} 14%, ${c.bg})`,
@@ -1849,7 +1852,7 @@ function paletteVars(id = S.theme.palette) {
   const own = S.theme.custom.find(x => x.id === id);
   if (own) return customVars(own.c);
   const p = PALETTES.find(x => x.id === id) || PALETTES[0];
-  return DARK.matches ? p.dark : p.light;
+  return isDark() ? p.dark : p.light;
 }
 const swatchStrip = v => ['bg', 'hero', 'pri', 'k-nec', 'k-des', 'k-pou'].map(k => `<i style="background:${v[k]}"></i>`).join('');
 const hexOf = v => /^#[0-9a-f]{6}$/i.test(v || '') ? v.toLowerCase() : '#888888';
@@ -1862,6 +1865,7 @@ function applyTheme() {
   const VARS = { necessidade: 'k-nec', desejo: 'k-des', poupanca: 'k-pou' };
   for (const [k, n] of Object.entries(VARS)) if (S.theme.kinds[k]) st.setProperty('--' + n, S.theme.kinds[k]);
   document.querySelector('meta[name=theme-color]').content = v.bg;
+  st.colorScheme = isDark() ? 'dark' : 'light';
 }
 DARK.addEventListener?.('change', () => render());
 function openPaletteEdit(id) {
@@ -1891,7 +1895,7 @@ function render() {
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === view));
   applyTheme();
   $('#title').textContent = view === 'home' ? (S.theme.appName || TITLES.home) : TITLES[view];
-  $('#fab').hidden = !(view === 'home' || view === 'mov');
+  $('#fab').hidden = !(view === 'home' || view === 'mov' || view === 'joint');
   $('#main').innerHTML = { home: vHome, mov: vMov, joint: vJoint, plans: vPlans, wealth: vWealth, settings: vSettings }[view]();
 }
 
@@ -1908,6 +1912,7 @@ document.addEventListener('click', e => {
     case 'pyprev': pickYear = Math.max(+firstYM().slice(0, 4), (pickYear ?? +vm.slice(0, 4)) - 1); render(); break;
     case 'pynext': pickYear = (pickYear ?? +vm.slice(0, 4)) + 1; render(); break;
     case 'mnext': vm = addM(vm, 1); pickYear = null; render(); break;
+    case 'tmode': S.theme.mode = b.value; openSection = 'look'; commit(); break;
     case 'wmode': wealthMode = b.value; render(); break;
     case 'mmode': movMode = b.value; render(); break;
     case 'rper': rPeriod = b.value; render(); break;
@@ -2201,7 +2206,7 @@ function cloudSection() {
 }
 const cloudFooter = () => cloudOn()
   ? `Partilhado com ${esc(partner())}${CL.lastSync ? ` · sincronizado ${hm(CL.lastSync)}` : ''}${CL.err ? ` · <span class="neg">${esc(CL.err)}</span>` : ''}`
-  : `Por agora esta página está só neste dispositivo. <button class="btn small" data-act="tab" data-v="settings" data-open="cloud">Partilhar com ${esc(partner())}</button> <button class="btn small" data-act="jname">Mudar nome (${esc(partner())})</button>`;
+  : `Por agora esta página está só neste dispositivo.<div class="grid2b" style="margin-top:8px"><button class="btn" data-act="tab" data-v="settings" data-open="cloud">Partilhar</button><button class="btn" data-act="jname">Mudar nome</button></div>`;
 
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') cloudSync(); });
 setInterval(() => { if (document.visibilityState === 'visible') cloudSync(); }, 120000);

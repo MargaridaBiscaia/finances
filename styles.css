@@ -17,7 +17,7 @@ body.noscroll{overflow:hidden}
 button,input,select{font:inherit;color:inherit}
 #top{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(var(--safe-t) + 10px) 18px 6px;max-width:620px;margin:0 auto}
 #top h1{margin:0;font-size:28px;letter-spacing:-.5px}
-main{max-width:620px;margin:0 auto;padding:4px 14px calc(110px + var(--safe-b))}
+main{max-width:620px;margin:0 auto;padding:4px 14px calc(150px + var(--safe-b))}
 .card{background:var(--card);border-radius:var(--r);padding:14px 16px;margin:10px 0;border:1px solid var(--line)}
 .card h3{margin:0 0 10px;font-size:15px;color:var(--mute);font-weight:600;display:flex;justify-content:space-between;align-items:center}
 .hero .big{font-size:36px;font-weight:700;letter-spacing:-1px}
