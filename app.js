@@ -844,6 +844,14 @@ function findDup(o) {
   }
   return null;
 }
+// Antes de guardar algo novo à mão: se parecer repetido, vai para "Por confirmar" em vez de entrar logo.
+function holdIfDup(kind, obj, type, total) {
+  const dup = findDup({ type, total, date: obj.date });
+  if (!dup) return false;
+  S.pendingDups.push({ id: uid(), kind, obj, ex: dup });
+  alert(`Parece repetido de "${dup.label}" (${fmtDate(dup.date)}, ${fmt(dup.total)}). Ficou em "Por confirmar" na Home para decidires.`);
+  return true;
+}
 function addEntity(kind, obj) { if (kind === 'joint') S.joint.entries.push(obj); else if (kind === 'settle') S.joint.settlements.push(obj); else S.transactions.push(obj); }
 // Palavras que não identificam uma loja: não se aprendem sozinhas (só a descrição completa).
 const LEARN_STOP = ['compra', 'pagamento', 'trf', 'transf', 'transferencia', 'debito', 'credito', 'mbway', 'para', 'servicos', 'imposto', 'comissao', 'bancaria', 'reforco', 'movimento', 'descricao', 'confirma', 'banco', 'lisboa', 'porto', 'coimbra', 'braga', 'faro', 'aveiro', 'leiria', 'setubal'];
@@ -1069,7 +1077,7 @@ function openJoint(id) {
       const total = num(fd.total); if (!(total > 0)) { alert('Indica o valor.'); return false; }
       if (!fd.date || fd.date.slice(0, 7) < firstYM()) { alert('Verifica a data.'); return false; }
       const o = { date: fd.date, desc: (fd.desc || '').trim(), total: r2(total), categoryId: fd.categoryId, paidBy: fd.paidBy, share: Math.min(100, Math.max(0, num(fd.share))) / 100, accountId: fd.paidBy === 'me' ? (fd.accountId || defAcc()) : '' };
-      if (e) Object.assign(e, o); else S.joint.entries.push({ id: uid(), at: Date.now(), ...o });
+      if (e) Object.assign(e, o); else { const n = { id: uid(), at: Date.now(), ...o }; if (!holdIfDup('joint', n, 'expense', n.total)) S.joint.entries.push(n); }
       vm = fd.date.slice(0, 7); commit();
     }
   });
@@ -1090,7 +1098,7 @@ function openSettle(id) {
     submit(fd) {
       const amount = num(fd.amount); if (!(amount > 0)) { alert('Indica o valor.'); return false; }
       const o = { amount: r2(amount), from: fd.from, date: fd.date || todayStr(), accountId: fd.accountId || defAcc() };
-      if (s) Object.assign(s, o); else S.joint.settlements.push({ id: uid(), at: Date.now(), ...o });
+      if (s) Object.assign(s, o); else { const n = { id: uid(), at: Date.now(), ...o }; if (!holdIfDup('settle', n, 'settle', n.amount)) S.joint.settlements.push(n); }
       commit();
     }
   });
@@ -1481,7 +1489,7 @@ function vSettings() {
     <button class="btn" data-act="example">Carregar exemplo</button><button class="btn danger" data-act="reset">Apagar tudo</button></div>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
   </details>
-  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 56</div>`;
+  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 57</div>`;
 }
 
 /* ---------- Formulários ---------- */
@@ -1504,14 +1512,14 @@ function openTx(id) {
       if (fd.type === 'transfer') {
         if (!fd.toAccountId || fd.toAccountId === fd.accountId) { alert('Escolhe duas contas diferentes.'); return false; }
         const o = { type: 'transfer', total: r2(amount), split: 1, amount: r2(amount), categoryId: '', date: fd.date, note: (fd.note || '').trim(), planId: '', tripId: '', accountId: fd.accountId, toAccountId: fd.toAccountId };
-        if (t) Object.assign(t, o); else S.transactions.push({ id: uid(), at: Date.now(), ...o });
+        if (t) Object.assign(t, o); else { const n = { id: uid(), at: Date.now(), ...o }; if (!holdIfDup('tx', n, n.type, n.total ?? n.amount)) S.transactions.push(n); }
         vm = fd.date.slice(0, 7); commit(); return;
       }
       const tripId = '';
       const categoryId = resolveCat(fd); if (!categoryId) return false;
       const split = fd.type === 'income' ? 1 : (+fd.split || 1);
       const o = { type: fd.type, total: r2(amount), split, amount: r2(amount / split), categoryId, date: fd.date, note: (fd.note || '').trim(), planId: fd.planId || '', tripId, ...accPick({ ...fd, categoryId }) };
-      if (t) Object.assign(t, o); else S.transactions.push({ id: uid(), at: Date.now(), ...o });
+      if (t) Object.assign(t, o); else { const n = { id: uid(), at: Date.now(), ...o }; if (!holdIfDup('tx', n, n.type, n.total ?? n.amount)) S.transactions.push(n); }
       vm = fd.date.slice(0, 7); commit();
     }
   });
