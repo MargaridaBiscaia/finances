@@ -566,14 +566,14 @@ const norm = t => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ
 // Palavras conhecidas → nome de categoria (usadas só quando a app ainda não aprendeu nada para essa palavra).
 const SYN = {
   casa: 'Renda', renda: 'Renda', luz: 'Luz/água/gás', agua: 'Luz/água/gás', gas: 'Luz/água/gás', eletricidade: 'Luz/água/gás', edp: 'Luz/água/gás',
-  vodafone: 'Internet', meo: 'Internet', nos: 'Internet', internet: 'Internet',
-  gasolina: 'Combustível', gasoleo: 'Combustível', combustivel: 'Combustível', galp: 'Combustível', bp: 'Combustível', repsol: 'Combustível',
-  continente: 'Compras', pingo: 'Compras', lidl: 'Compras', aldi: 'Compras', mercadona: 'Compras', minipreco: 'Compras', auchan: 'Compras', chinoca: 'Compras', supermercado: 'Compras', compras: 'Compras',
+  meo: 'Internet', nos: 'Internet', internet: 'Internet',
+  gasolina: ['Combustível', 'Gasolina'], gasoleo: ['Combustível', 'Gasolina'], combustivel: ['Combustível', 'Gasolina'], galp: ['Combustível', 'Gasolina'], bp: ['Combustível', 'Gasolina'], repsol: ['Combustível', 'Gasolina'], prio: ['Combustível', 'Gasolina'], cepsa: ['Combustível', 'Gasolina'], via: ['Portagens'], verde: ['Portagens'],
+  continente: ['Compras', 'Supermercado'], pingo: ['Compras', 'Supermercado'], auchan: ['Compras', 'Supermercado'], intermarche: ['Compras', 'Supermercado'], solinca: ['Ginásio'], fitness: ['Ginásio'], anthropic: ['Claude', 'Software'], vodafone: ['Vodafone', 'Internet'], lidl: 'Compras', aldi: 'Compras', mercadona: 'Compras', minipreco: 'Compras',  chinoca: 'Compras', supermercado: 'Compras', compras: 'Compras',
   jantar: 'Go out', almoco: 'Go out', restaurante: 'Go out', saida: 'Go out', bar: 'Go out', copos: 'Go out',
   cafe: 'Café', farmacia: 'Farmácia', ginasio: 'Ginásio', propinas: 'Doutoramento', livro: 'Livros', livros: 'Livros',
   alojamento: 'Viagens', hotel: 'Viagens', airbnb: 'Viagens', voo: 'Viagens', voos: 'Viagens', booking: 'Viagens', viagem: 'Viagens',
 };
-const catByName = n => S.categories.find(c => norm(c.name) === norm(n));
+const catByName = n => [].concat(n).map(x => S.categories.find(c => norm(c.name) === norm(x))).find(Boolean);
 function parseLines(text, sepSums) {
   const out = [];
   for (const raw of text.split(/\n/)) {
@@ -719,6 +719,58 @@ function parseStatement(text) {
   });
   return out;
 }
+/* Extrato do Santander (cópia do PDF): descrições "dd-mm dd-mm TEXTO" seguidas e os valores (montante saldo) à parte.
+   A ordem certa dos valores reconstrói-se pelo saldo: saldo = saldo anterior + montante. */
+const isSantander = text => (text.match(/(^|\s)\d{2}-\d{2}\s+\d{2}-\d{2}\s/g) || []).length >= 2;
+const PAIR_END = /(-?\d{1,3}(?:\.\d{3})*,\d{2})\s+(-?\d{1,3}(?:\.\d{3})*,\d{2})\s*$/;
+function nmClean(x) {
+  let s = ' ' + x + ' ';
+  s = s.replace(/[-,]\s*-?[A-Z]?\d{5,}[A-Z0-9]*/gi, ' ').replace(/\bNIF\s*\d+/gi, ' ').replace(/\b(LDA|S\.?A)\b\.?/gi, ' ')
+    .replace(/[*]/g, ' ').replace(/\b[A-Z]\d{3,}\b/gi, ' ').replace(/\b\d{4,}\b/g, ' ').replace(/[,;]+/g, ' ').replace(/\s-\s|\s-|-\s/g, ' ');
+  const w = s.replace(/\s+/g, ' ').trim().split(' ').filter((t, i, a) => t && t.toLowerCase() !== (a[i - 1] || '').toLowerCase());
+  return w.join(' ').toLowerCase().replace(/(^|\s)(\p{L})/gu, (m, sp, ch) => sp + ch.toUpperCase());
+}
+function cleanSant(raw) {
+  const r = raw.replace(/\s+/g, ' ').trim(); let m;
+  if ((m = r.match(/^TRF[^/]*?\bP\/\s*(.+)$/i))) return 'Transf. para ' + nmClean(m[1]);
+  if ((m = r.match(/^TRF.*?\bDE\s+(.+)$/i))) return 'Transf. de ' + nmClean(m[1]);
+  if ((m = r.match(/^D[ÉE]BITO DIRETO[- ]*(.+)$/i))) return nmClean(m[1]);
+  if ((m = r.match(/^PAG(?:AMENTO)?\.? SERVI[CÇ]OS.*?\b(\d{5})-/i))) return 'Pag. serviços ' + m[1];
+  if (/^COMISS/i.test(r)) return 'Comissão bancária';
+  if (/^IMP\.?\s*SELO/i.test(r)) return 'Imposto do selo';
+  if ((m = r.match(/^REFOR[CÇ]O\s+(\w+)/i))) return 'Reforço ' + m[1].toUpperCase();
+  if ((m = r.match(/^COMPRA(?: ESTRANG)?\s*\*?\d*\s*(.+)$/i))) return nmClean(m[1]);
+  return nmClean(r);
+}
+function parseSantander(text) {
+  const cy = +curYM().slice(0, 4), cm = +curYM().slice(5), recs = [], pairs = [];
+  for (const line of text.split(/\n/)) {
+    const starts = [...line.matchAll(/(?:^|\s)(\d{2})-(\d{2})\s+\d{2}-\d{2}\s+/g)];
+    if (!starts.length) { const pm = line.match(/^\s*(-?\d{1,3}(?:\.\d{3})*,\d{2})\s+(-?\d{1,3}(?:\.\d{3})*,\d{2})\s*$/); if (pm) pairs.push({ amount: eurNum(pm[1]), saldo: eurNum(pm[2]), anchor: null }); continue; }
+    starts.forEach((m, k) => {
+      const s = m.index + m[0].length, e = k + 1 < starts.length ? starts[k + 1].index : line.length;
+      let desc = line.slice(s, e); const pm = desc.match(PAIR_END);
+      if (pm) { pairs.push({ amount: eurNum(pm[1]), saldo: eurNum(pm[2]), anchor: recs.length }); desc = desc.slice(0, pm.index); }
+      const d = +m[1], mo = +m[2];
+      recs.push({ date: `${mo > cm ? cy - 1 : cy}-${pad(mo)}-${pad(d)}`, raw: desc.trim() });
+    });
+  }
+  if (!pairs.length) return [];
+  // Ordem cronológica pelos saldos
+  const near = (a, b) => Math.abs(a - b) < 0.005;
+  let chain = [pairs.find(p => !pairs.some(q => q !== p && near(q.saldo, p.saldo - p.amount))) || pairs[0]];
+  const used = new Set(chain);
+  while (chain.length < pairs.length) { const cur = chain.at(-1), nx = pairs.find(q => !used.has(q) && near(q.saldo - q.amount, cur.saldo)); if (!nx) break; chain.push(nx); used.add(nx); }
+  if (chain.length < pairs.length) chain = pairs;
+  // Alinhar valores com descrições: desfasamento mais frequente entre os valores que vinham na ponta de uma linha
+  const votes = {}; chain.forEach((p, i) => { if (p.anchor != null) votes[i - p.anchor] = (votes[i - p.anchor] || 0) + 1; });
+  const best = Object.entries(votes).sort((a, b) => b[1] - a[1])[0];
+  const off = best ? +best[0] : Math.max(0, chain.length - recs.length);
+  return chain.map((p, i) => {
+    const rec = recs[i - off];
+    return { date: rec ? rec.date : (recs[0]?.date || todayStr()), desc: rec ? cleanSant(rec.raw) : 'Sem descrição (confirma no banco)', total: r2(Math.abs(p.amount)), type: p.amount < 0 ? 'expense' : 'income', saldo: p.saldo, order: chain.length - i };
+  });
+}
 // Linhas tipo Keep (sem data): "continente 78+14+45" → um movimento por valor.
 function parseKeep(text, date) {
   return parseLines(text, true).map(r => ({ date: r.date ? `${r.date.y || date.slice(0, 4)}-${pad(r.date.m)}-${pad(r.date.d)}` : date, desc: r.name.charAt(0).toUpperCase() + r.name.slice(1), total: r.total, type: 'expense', saldo: null }));
@@ -727,6 +779,9 @@ function parseKeep(text, date) {
 function guessRow(desc, type, m) {
   const n = norm(desc), words = n.split(' ').filter(w => w.length >= 3 && !/^\d+$/.test(w));
   const learned = S.aliases[n] || words.map(w => S.aliases[w]).find(Boolean);
+  if (learned && (learned.dest === 'xfer' || learned.dest === 'settle')) return { dest: learned.dest, scope: 'pessoal', acc2: learned.acc2 || '' };
+  const pn = norm(partner()).split(' ')[0];
+  if (pn && /^transf/.test(n) && words.includes(pn)) return { dest: 'settle', scope: 'pessoal' };
   if (learned && ((learned.dest.startsWith('rec:') && S.recurring.some(r => 'rec:' + r.id === learned.dest)) || (learned.dest.startsWith('cat:') && cat(learned.dest.slice(4)))))
     return { dest: learned.dest, scope: learned.scope || 'pessoal' };
   if (type === 'income') {
@@ -741,7 +796,7 @@ function guessRow(desc, type, m) {
 }
 function destOptions(type, sel) {
   const recs = S.recurring.filter(r => r.type === type);
-  let h = `<option value="">— escolhe a categoria —</option>`;
+  let h = `<option value="">— escolhe a categoria —</option><optgroup label="Sem ser ganho nem gasto">${S.accounts.length > 1 ? `<option value="xfer" ${sel === 'xfer' ? 'selected' : ''}>⇄ Transferência entre as minhas contas</option>` : ''}<option value="settle" ${sel === 'settle' ? 'selected' : ''}>⇄ Acerto de contas com ${esc(partner())}</option></optgroup>`;
   if (recs.length) h += `<optgroup label="É um fixo (confirma o valor do mês)">${recs.map(r => `<option value="rec:${r.id}" ${sel === 'rec:' + r.id ? 'selected' : ''}>Fixo: ${esc(r.name)}</option>`).join('')}</optgroup>`;
   for (const g of S.groups) {
     const cs = S.categories.filter(c => c.groupId === g.id && (type === 'income' ? c.kind === 'receita' : c.kind !== 'receita')); if (!cs.length) continue;
@@ -758,13 +813,13 @@ function findDup(o) {
       if (it.type !== o.type || (it.pending && it.src === 'r')) continue;
       const tot = it.total ?? r2(it.amount * (it.split || 1));
       if (Math.abs(tot - o.total) > 0.01) continue;
-      if (it.src === 'r' ? k !== m : days(it.date, o.date) > 3) continue;
-      return { src: it.src, id: it.src === 't' ? it.id : it.src === 'c' ? it.jid : it.rid, month: k, date: it.date, total: tot, label: it.note || catName(it.categoryId) };
+      if (it.src === 'r' ? k !== m : (k !== m && days(it.date, o.date) > 3)) continue;
+      return { src: it.src, id: it.src === 't' ? it.id : it.src === 'c' ? it.jid : it.src === 'cs' ? it.sid : it.rid, month: k, date: it.date, total: tot, label: it.note || catName(it.categoryId) };
     }
   }
   return null;
 }
-function addEntity(kind, obj) { if (kind === 'joint') S.joint.entries.push(obj); else S.transactions.push(obj); }
+function addEntity(kind, obj) { if (kind === 'joint') S.joint.entries.push(obj); else if (kind === 'settle') S.joint.settlements.push(obj); else S.transactions.push(obj); }
 function openExtrato(opts = {}) {
   const joint = !!opts.joint, defDate = vm === curYM() ? todayStr() : `${vm}-15`;
   let paidBy = 'me';
@@ -783,8 +838,10 @@ function openExtrato(opts = {}) {
         <input data-f="total" inputmode="decimal" value="${String(r.total).replace('.', ',')}" class="xval">
         <div class="seg mini"><label><input type="radio" name="ty${i}" data-f="type" value="expense" ${r.type === 'expense' ? 'checked' : ''}><span>−</span></label><label><input type="radio" name="ty${i}" data-f="type" value="income" ${r.type === 'income' ? 'checked' : ''}><span>+</span></label></div></div>
       <select data-f="dest" class="xdest">${destOptions(r.type, r.dest)}</select>
-      ${r.type === 'expense' && r.dest.startsWith('rec:') ? `<div class="chips"><span class="mute">Dividir</span>${[1, 2, 3, 4].map(n => `<button type="button" data-x="split" data-v="${n}" class="${r.split === n ? 'on' : ''}">${n}</button>`).join('')}<span class="mute">· confirma a tua parte no fixo</span></div>` : ''}
-      ${r.type === 'expense' && !r.dest.startsWith('rec:') ? `${paidBy === 'partner' ? '' : `<div class="seg mini" style="margin-top:8px"><label><input type="radio" name="sc${i}" data-f="scope" value="pessoal" ${r.scope === 'pessoal' ? 'checked' : ''}><span>Pessoal</span></label><label><input type="radio" name="sc${i}" data-f="scope" value="conjunto" ${r.scope === 'conjunto' ? 'checked' : ''}><span>Conjunto</span></label></div>`}
+      ${r.dest === 'xfer' ? `<div class="chips"><span class="mute">${r.type === 'expense' ? 'Vai para' : 'Vem de'}</span><select data-f="acc2" class="xdest" style="flex:1">${S.accounts.map(a => `<option value="${a.id}" ${a.id === r.acc2 ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></div>` : ''}
+      ${r.dest === 'settle' ? `<div class="mute" style="margin-top:6px">${r.type === 'expense' ? `Pagaste a ${esc(partner())}` : `${esc(partner())} pagou-te`}: vai para o Conjunto como acerto.</div>` : ''}
+      ${r.dest === 'xfer' || r.dest === 'settle' ? '' : r.type === 'expense' && r.dest.startsWith('rec:') ? `<div class="chips"><span class="mute">Dividir</span>${[1, 2, 3, 4].map(n => `<button type="button" data-x="split" data-v="${n}" class="${r.split === n ? 'on' : ''}">${n}</button>`).join('')}<span class="mute">· confirma a tua parte no fixo</span></div>` : ''}
+      ${r.type === 'expense' && !r.dest.startsWith('rec:') && r.dest !== 'xfer' && r.dest !== 'settle' ? `${paidBy === 'partner' ? '' : `<div class="seg mini" style="margin-top:8px"><label><input type="radio" name="sc${i}" data-f="scope" value="pessoal" ${r.scope === 'pessoal' ? 'checked' : ''}><span>Pessoal</span></label><label><input type="radio" name="sc${i}" data-f="scope" value="conjunto" ${r.scope === 'conjunto' ? 'checked' : ''}><span>Conjunto</span></label></div>`}
         ${r.scope === 'pessoal' && paidBy !== 'partner' ? `<div class="chips"><span class="mute">Dividir</span>${[1, 2, 3, 4].map(n => `<button type="button" data-x="split" data-v="${n}" class="${r.split === n ? 'on' : ''}">${n}</button>`).join('')}<button type="button" data-x="split" data-v="pct" class="${pctMode ? 'on' : ''}">%</button>${pctMode ? `<input data-f="pct" inputmode="decimal" value="${r.pct}" class="xpct"><span class="mute">% é teu</span>` : ''}</div>`
         : `<div class="chips"><span class="mute">A tua parte</span>${[50, 100, 0].map(n => `<button type="button" data-x="share" data-v="${n}" class="${+r.share === n ? 'on' : ''}">${n}%</button>`).join('')}<input data-f="share" inputmode="decimal" value="${r.share}" class="xpct"><span class="mute">% · vai para Conjunto</span></div>`}` : ''}
       <div class="xfoot">${r.dup ? `<span class="warn">Parece repetido: ${esc(r.dup.label)} ${fmtDate(r.dup.date)} ${fmt(r.dup.total)}. Vai para "Por confirmar".</span>` : ''}<button type="button" class="btn small" data-x="cut">Dividir linha</button></div></div>`;
@@ -796,34 +853,36 @@ function openExtrato(opts = {}) {
       ${saldoInfo && paidBy === 'me' ? `<label class="bk" style="margin:6px 0"><input type="checkbox" id="xsaldo" checked><span>Atualizar o saldo da conta para <b>${fmt(saldoInfo.value)}</b> (${fmtDate(saldoInfo.date)})</span></label>` : ''}
       ${rows.map(rowHTML).join('')}<div class="mute">${n} incluídos. Os parecidos com algo já registado vão para "Por confirmar" na Home.</div>` : '<div class="empty">Não encontrei movimentos com valores.</div>';
   };
-  const refreshDup = r => { r.dup = r.dest.startsWith('rec:') ? null : findDup({ type: r.type, total: num(r.total), date: r.date }); };
+  const dupType = r => r.dest === 'xfer' ? 'transfer' : r.dest === 'settle' ? 'settle' : r.type;
+  const refreshDup = r => { r.dup = r.dest.startsWith('rec:') ? null : findDup({ type: dupType(r), total: num(r.total), date: r.date }); };
   const f = openModal({
     title: 'Extrato', body, submitLabel: 'Adicionar',
     handlers: {
       read(b, f) {
         const text = f.elements.text.value, date = f.elements.xdate.value || defDate;
-        const parsed = isStatement(text) ? parseStatement(text) : parseKeep(text, date);
+        const stmt = isSantander(text) || isStatement(text), parsed = isSantander(text) ? parseSantander(text) : isStatement(text) ? parseStatement(text) : parseKeep(text, date);
         const withSaldo = parsed.filter(r => r.saldo != null);
         saldoInfo = withSaldo.length ? withSaldo.reduce((a, r) => (r.date > a.date || (r.date === a.date && r.order < a.order)) ? r : a) : null;
         if (saldoInfo) saldoInfo = { value: saldoInfo.saldo, date: saldoInfo.date };
         const split1 = lastSplit();
-        rows = parsed.filter(r => r.date.slice(0, 7) >= firstYM()).map(r => ({ id: uid(), on: true, date: r.date, desc: r.desc, total: r.total, type: r.type, ...guessRow(r.desc, r.type, r.date.slice(0, 7)), ...(joint ? { scope: 'conjunto' } : {}), split: isStatement(text) ? 1 : split1, pct: 50, share: 50 }));
+        rows = parsed.filter(r => r.date.slice(0, 7) >= firstYM()).map(r => ({ id: uid(), on: true, date: r.date, desc: r.desc, total: r.total, type: r.type, ...guessRow(r.desc, r.type, r.date.slice(0, 7)), ...(joint ? { scope: 'conjunto' } : {}), split: stmt ? 1 : split1, pct: 50, share: 50 }));
         rows.forEach(refreshDup);
         draw();
       }
     },
     submit(fd) {
       if (!rows.length) { alert('Primeiro carrega em "Ler".'); return false; }
-      const miss = rows.find(r => r.on && !r.dest);
+      const miss = rows.find(r => r.on && (!r.dest || (r.dest === 'xfer' && (!r.acc2 || r.acc2 === (fd.xacc || defAcc())))));
+      if (miss && miss.dest === 'xfer') { alert(`Escolhe a outra conta da transferência "${miss.desc}".`); return false; }
       if (miss) { alert(`Escolhe a categoria de "${miss.desc}".`); return false; }
       const acc = fd.xacc || defAcc(); let nAdd = 0, nRec = 0, nDup = 0, nJoint = 0;
       for (const r of rows) {
         if (!r.on) continue;
         const total = r2(num(r.total)); if (!(total > 0)) continue;
         const m = r.date.slice(0, 7), key = norm(r.desc);
-        S.aliases[key] = { dest: r.dest, scope: r.scope };
+        S.aliases[key] = { dest: r.dest, scope: r.scope, acc2: r.acc2 || '' };
         const w0 = key.split(' ').find(w => w.length >= 4 && !/^\d+$/.test(w) && !['compra', 'pagamento', 'trf', 'transferencia', 'debito', 'credito', 'mbway'].includes(w));
-        if (w0) S.aliases[w0] = { dest: r.dest, scope: r.scope };
+        if (w0) S.aliases[w0] = { dest: r.dest, scope: r.scope, acc2: r.acc2 || '' };
         if (r.dest.startsWith('rec:')) {
           const rec = S.recurring.find(x => 'rec:' + x.id === r.dest);
           const mine = r.split === 'pct' ? total * num(r.pct) / 100 : total / (+r.split || 1);
@@ -831,13 +890,18 @@ function openExtrato(opts = {}) {
           continue;
         }
         let kind, obj;
-        if (r.type === 'expense' && (r.scope === 'conjunto' || paidBy === 'partner')) {
+        if (r.dest === 'xfer') {
+          const other = r.acc2 || ''; if (!other || other === acc) continue;
+          kind = 'tx'; obj = { id: uid(), at: Date.now(), type: 'transfer', total, split: 1, amount: total, categoryId: '', date: r.date, note: r.desc, planId: '', tripId: '', accountId: r.type === 'expense' ? acc : other, toAccountId: r.type === 'expense' ? other : acc };
+        } else if (r.dest === 'settle') {
+          kind = 'settle'; obj = { id: uid(), at: Date.now(), amount: total, from: r.type === 'expense' ? 'me' : 'partner', date: r.date, accountId: acc, note: r.desc };
+        } else if (r.type === 'expense' && (r.scope === 'conjunto' || paidBy === 'partner')) {
           kind = 'joint'; obj = { id: uid(), at: Date.now(), date: r.date, desc: r.desc, total, categoryId: r.dest.slice(4), paidBy, share: Math.min(100, Math.max(0, num(r.share))) / 100, accountId: paidBy === 'me' ? acc : '' };
         } else {
           const pc = r.split === 'pct' ? Math.min(100, Math.max(0, num(r.pct))) : null, sp = r.split === 'pct' ? 1 : (+r.split || 1);
           kind = 'tx'; obj = { id: uid(), at: Date.now(), type: r.type, total, split: sp, pct: pc, amount: r2(pc != null ? total * pc / 100 : total / sp), categoryId: r.dest.slice(4), date: r.date, note: r.desc, planId: '', tripId: '', accountId: acc, toAccountId: '' };
         }
-        const dup = findDup({ type: r.type, total, date: r.date });
+        const dup = findDup({ type: dupType(r), total, date: r.date });
         if (dup) { S.pendingDups.push({ id: uid(), kind, obj, ex: dup }); nDup++; }
         else { addEntity(kind, obj); kind === 'joint' ? nJoint++ : nAdd++; }
         S.extratoMonths[m] = true;
@@ -868,7 +932,8 @@ function openExtrato(opts = {}) {
     if (fld === 'on') { r.on = e.target.checked; draw(); }
     else if (fld === 'date') { r.date = e.target.value; refreshDup(r); draw(); }
     else if (fld === 'type') { r.type = e.target.value; r.dest = guessRow(r.desc, r.type, r.date.slice(0, 7)).dest; refreshDup(r); draw(); }
-    else if (fld === 'dest') { r.dest = e.target.value; refreshDup(r); draw(); }
+    else if (fld === 'dest') { r.dest = e.target.value; if (r.dest === 'xfer' && !r.acc2) r.acc2 = (S.accounts.find(a => a.id !== (f.elements.xacc?.value || defAcc())) || {}).id || ''; refreshDup(r); draw(); }
+    else if (fld === 'acc2') { r.acc2 = e.target.value; }
     else if (fld === 'scope') { r.scope = e.target.value; draw(); }
     else if (fld === 'total') refreshDup(r);
   });
@@ -894,13 +959,14 @@ function resolveDup(id, how) {
     if (how === 'new') {
       if (d.ex.src === 't') S.transactions = S.transactions.filter(t => t.id !== d.ex.id);
       if (d.ex.src === 'c') S.joint.entries = S.joint.entries.filter(t => t.id !== d.ex.id);
+      if (d.ex.src === 'cs') S.joint.settlements = S.joint.settlements.filter(t => t.id !== d.ex.id);
     }
     addEntity(d.kind, d.obj);
   }
   if (how === 'fixo') { const rec = S.recurring.find(r => r.id === d.ex.id); if (rec) rec.actuals[d.ex.month] = d.obj.total; }
   S.pendingDups = S.pendingDups.filter(x => x !== d); commit();
 }
-const dupCard = d => `<div class="duppair"><div class="dupline"><span class="tag fut">novo</span> ${fmtDate(d.obj.date)} · ${esc(d.obj.note || d.obj.desc)} <b>${fmt(d.obj.total)}</b>${d.kind === 'joint' ? ' <span class="tag">conjunto</span>' : ''}</div>
+const dupCard = d => `<div class="duppair"><div class="dupline"><span class="tag fut">novo</span> ${fmtDate(d.obj.date)} · ${esc(d.obj.note || d.obj.desc)} <b>${fmt(d.obj.total ?? d.obj.amount)}</b>${d.kind === 'joint' ? ' <span class="tag">conjunto</span>' : ''}</div>
   <div class="dupline"><span class="tag">já registado</span> ${fmtDate(d.ex.date)} · ${esc(d.ex.label)} <b>${fmt(d.ex.total)}</b>${d.ex.src === 'r' ? ' <span class="tag">fixo</span>' : ''}</div>
   <div class="dupbtns"><button class="btn small" data-act="dup" data-how="old" data-id="${d.id}">Ficar só com o registado</button><button class="btn small" data-act="dup" data-how="both" data-id="${d.id}">Manter os dois</button>
   ${d.ex.src === 'r' ? `<button class="btn small" data-act="dup" data-how="fixo" data-id="${d.id}">Usar valor no fixo</button>` : `<button class="btn small" data-act="dup" data-how="new" data-id="${d.id}">Trocar pelo novo</button>`}</div></div>`;
@@ -1363,7 +1429,7 @@ function vSettings() {
     <button class="btn" data-act="example">Carregar exemplo</button><button class="btn danger" data-act="reset">Apagar tudo</button></div>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
   </details>
-  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 49</div>`;
+  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 50</div>`;
 }
 
 /* ---------- Formulários ---------- */

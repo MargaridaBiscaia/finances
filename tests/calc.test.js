@@ -131,11 +131,21 @@ test('Conjunto: a tua parte conta como gasto; quem deve a quem; acerto', `
   return [[s.consumo, 455], [s.poupado, 545], [o1, 25], [jointOwed(), 0], [b1, 520], [b2, 545]];
 `);
 
-test('Repetidos: mesmo valor e data próxima é detetado; fixo no mesmo mês também', `
+test('Repetidos: mesmo valor no mesmo mês (ou até 3 dias) é detetado; noutro mês não; fixo também', `
   S = normalize(${base});
   S.transactions.push({ id: 't1', type: 'expense', total: 45.3, split: 1, amount: 45.3, categoryId: __C('Compras'), date: '2026-03-10', note: 'Continente' });
-  const a = findDup({ type: 'expense', total: 45.3, date: '2026-03-12' }), b = findDup({ type: 'expense', total: 45.3, date: '2026-03-20' }), c = findDup({ type: 'expense', total: 400, date: '2026-03-15' });
+  const a = findDup({ type: 'expense', total: 45.3, date: '2026-03-12' }), b = findDup({ type: 'expense', total: 45.3, date: '2026-04-20' }), c = findDup({ type: 'expense', total: 400, date: '2026-03-15' });
   return [[a && a.id === 't1' ? 1 : 0, 1], [b ? 1 : 0, 0], [c && c.src === 'r' ? 1 : 0, 1]];
+`);
+
+test('Extrato Santander (PDF): reconstrói a ordem pelos saldos e alinha com as descrições', `
+  S = normalize(${base});
+  const txt = '02-03 02-03 COMPRA *1111 LOJA A LISBOA 02-03 02-03 DÉBITO DIRETO-GINASIO X,-0000123456 03-03 03-03 TRF.IMED. P/ MARIA EXEMPLO-E123456 -100,00 2.246,86\\n' +
+    '03-03 03-03 COMPRA *1111 LOJA B 03-03 03-03 TRF.IMED. DE MARIA EXEMPLO-R123456 200,00 2.394,42\\n' +
+    '09-03 09-03 COMPRA *1111 GALP P12345 LISBOA LISBOA -5,68 2.388,74\\n-68,34 2.427,82\\n-24,97 2.402,85\\n-55,99 2.346,86\\n-52,44 2.194,42';
+  const r = parseSantander(txt);
+  // ordem pelos saldos: 68,34 (sem descrição) · 24,97 Loja A · 55,99 Ginásio · 100 transf. · 52,44 Loja B · +200 transf. · 5,68 Galp
+  return [[r.length, 7], [r[0].total, 68.34], [r[1].total, 24.97], [r[1].desc === 'Loja A Lisboa' ? 1 : 0, 1], [r[2].desc === 'Ginasio X' ? 1 : 0, 1], [r[3].total, 100], [r[5].type === 'income' ? 1 : 0, 1], [r[6].desc === 'Galp Lisboa' ? 1 : 0, 1], [r[6].saldo, 2388.74]];
 `);
 
 test('Juntar ficheiro duas vezes não duplica', `
