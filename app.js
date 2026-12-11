@@ -1074,8 +1074,8 @@ function vJoint() {
     <div class="mute">${sets.length ? `Acertado em ${fmtDate(sets.at(-1).date)}: ${sets.at(-1).from === 'partner' ? `${esc(P)} pagou` : `pagaste`} ${fmt(sets.at(-1).amount)}. ` : ''}Conta tudo desde o início, incluindo acertos já feitos.</div>
     ${Math.abs(owed) >= 0.01 ? `<button class="btn pri wide" data-act="settle">Acertar contas</button>` : ''}</div>
     <div class="grid2b" style="margin:10px 0"><button class="btn" data-act="new-joint">+ Gasto</button><button class="btn" data-act="joint-list">+ Extrato / lista</button></div>`;
-  h += list.length || sets.length ? `<div class="card" style="padding:2px 14px">${list.map(e => `<button class="row" data-act="${e.fixed ? 'item' : 'joint'}" data-id="${e.id}"><div class="l"><div>${esc(e.desc || catName(e.categoryId))}${e.fixed ? `<span class="tag ${e.pending ? 'fut' : ''}">${e.pending ? 'fixo por confirmar' : 'fixo'}</span>` : ''}</div><div class="mute">${fmtDate(e.date)} · ${esc(catName(e.categoryId))} · ${e.paidBy === 'me' ? 'pagaste tu' : `pagou ${esc(P)}`}</div></div><div class="r">${fmt(e.total)}<div class="mute" style="font-weight:500">a tua parte ${fmt(e.total * e.share)}</div></div></button>`).join('')}
-    ${sets.map(s => `<button class="row" data-act="settle-edit" data-id="${s.id}"><div class="l"><div>${s.from === 'partner' ? `${esc(P)} pagou ${fmt(s.amount)}` : `Pagaste ${fmt(s.amount)} a ${esc(P)}`} <span class="tag">acerto</span></div><div class="mute">${fmtDate(s.date)} · contas acertadas</div></div><div class="r">⇄ ${fmt(s.amount)}</div></button>`).join('')}</div>` : '<div class="empty">Sem gastos em conjunto neste mês.</div>';
+  h += list.length || sets.length ? `<div class="card" style="padding:2px 14px">${list.map(e => `<button class="row" data-act="${e.fixed ? 'item' : 'joint'}" data-id="${e.id}"><div class="l"><div>${esc(e.desc || catName(e.categoryId))}</div><div class="mute sub">${e.fixed ? `<span class="tag ${e.pending ? 'fut' : ''}">${e.pending ? 'fixo por confirmar' : 'fixo'}</span>` : ''}${fmtDate(e.date)} · ${esc(catName(e.categoryId))} · ${e.paidBy === 'me' ? 'pagaste tu' : `pagou ${esc(P)}`}</div></div><div class="r">${fmt(e.total)}<div class="mute" style="font-weight:500">a tua parte ${fmt(e.total * e.share)}</div></div></button>`).join('')}
+    ${sets.map(s => `<button class="row" data-act="settle-edit" data-id="${s.id}"><div class="l"><div>${s.from === 'partner' ? `${esc(P)} pagou ${fmt(s.amount)}` : `Pagaste ${fmt(s.amount)} a ${esc(P)}`}</div><div class="mute sub"><span class="tag">acerto</span>${fmtDate(s.date)} · contas acertadas</div></div><div class="r">⇄ ${fmt(s.amount)}</div></button>`).join('')}</div>` : '<div class="empty">Sem gastos em conjunto neste mês.</div>';
   h += `<div class="mute" style="text-align:center;margin-top:10px">Por agora esta página está só no teu telemóvel. <button class="btn small" data-act="jname">Mudar nome (${esc(P)})</button></div>`;
   return h;
 }
@@ -1164,10 +1164,10 @@ function vMovMonth() {
   let day = '';
   for (const it of s.items) {
     if (it.date !== day) { if (day) h += '</div>'; day = it.date; h += `<div class="day">${dateLabel(day)}</div><div class="card" style="padding:2px 14px">`; }
-    if (it.src === 'c') { h += `<button class="row" data-act="joint" data-id="${it.jid}"><div class="l"><div>${esc(it.note || catName(it.categoryId))}<span class="tag">conjunto</span></div><div class="mute"><span class="catchip" data-act="catpick" data-id="c:${it.jid}">${esc(catName(it.categoryId))} ▾</span> · ${it.paidBy === 'me' ? 'pagaste tu' : `pagou ${esc(partner())}`}</div></div><div class="r">${amt(it)}<div class="mute" style="font-weight:500">a tua parte de ${fmt(it.total)}</div></div></button>`; continue; }
-    if (it.src === 'cs') { h += `<button class="row" data-act="settle-edit" data-id="${it.sid}"><div class="l"><div>${esc(it.note)}<span class="tag">acerto</span></div><div class="mute">não conta como ganho nem gasto</div></div><div class="r">⇄ ${fmt(it.amount)}</div></button>`; continue; }
-    if (it.type === 'transfer') { const an = id => S.accounts.find(a => a.id === id)?.name || '?'; h += `<button class="row" data-act="item" data-id="${it.id}"><div class="l"><div>${esc(it.note || 'Transferência')}<span class="tag">transferência</span></div><div class="mute">${esc(an(it.accountId || defAcc()))} → ${esc(an(it.toAccountId))}</div></div><div class="r">⇄ ${fmt(it.amount)}</div></button>`; continue; }
-    h += `<button class="row" data-act="item" data-id="${it.id}"><div class="l"><div>${esc(it.note || catName(it.categoryId))}${it.src === 'r' ? (it.pending ? `<span class="tag fut">${it.future ? 'previsão' : 'por confirmar'}</span>` : '<span class="tag">fixo</span>') : ''}</div><div class="mute">${it.src === 't' && it.type !== 'transfer' ? `<span class="catchip" data-act="catpick" data-id="t:${it.id}">${esc(catName(it.categoryId))} ▾</span>` : esc(catName(it.categoryId))}${it.tripId ? ` · ${esc(S.trips.find(x => x.id === it.tripId)?.name || '')}` : ''}</div></div><div class="r">${amt(it)}${it.joint && it.src === 'r' ? `<div class="mute" style="font-weight:500">conjunto · a tua parte de ${fmt(it.total)}</div>` : it.pct != null && it.pct < 100 ? `<div class="mute" style="font-weight:500">${String(it.pct).replace('.', ',')}% de ${fmt(it.total)}</div>` : it.split > 1 ? `<div class="mute" style="font-weight:500">/${it.split} de ${fmt(it.total ?? it.amount * it.split)}</div>` : ''}</div></button>`;
+    if (it.src === 'c') { h += `<button class="row" data-act="joint" data-id="${it.jid}"><div class="l"><div>${esc(it.note || catName(it.categoryId))}</div><div class="mute sub"><span class="tag">conjunto</span><span class="catchip" data-act="catpick" data-id="c:${it.jid}">${esc(catName(it.categoryId))} ▾</span> · ${it.paidBy === 'me' ? 'pagaste tu' : `pagou ${esc(partner())}`}</div></div><div class="r">${amt(it)}<div class="mute" style="font-weight:500">a tua parte de ${fmt(it.total)}</div></div></button>`; continue; }
+    if (it.src === 'cs') { h += `<button class="row" data-act="settle-edit" data-id="${it.sid}"><div class="l"><div>${esc(it.note)}</div><div class="mute sub"><span class="tag">acerto</span>não conta como ganho nem gasto</div></div><div class="r">⇄ ${fmt(it.amount)}</div></button>`; continue; }
+    if (it.type === 'transfer') { const an = id => S.accounts.find(a => a.id === id)?.name || '?'; h += `<button class="row" data-act="item" data-id="${it.id}"><div class="l"><div>${esc(it.note || 'Transferência')}</div><div class="mute sub"><span class="tag">transferência</span>${esc(an(it.accountId || defAcc()))} → ${esc(an(it.toAccountId))}</div></div><div class="r">⇄ ${fmt(it.amount)}</div></button>`; continue; }
+    h += `<button class="row" data-act="item" data-id="${it.id}"><div class="l"><div>${esc(it.note || catName(it.categoryId))}</div><div class="mute sub">${it.src === 'r' ? (it.pending ? `<span class="tag fut">${it.future ? 'previsão' : 'por confirmar'}</span>` : '<span class="tag">fixo</span>') : ''}${it.src === 't' && it.type !== 'transfer' ? `<span class="catchip" data-act="catpick" data-id="t:${it.id}">${esc(catName(it.categoryId))} ▾</span>` : esc(catName(it.categoryId))}${it.tripId ? ` · ${esc(S.trips.find(x => x.id === it.tripId)?.name || '')}` : ''}</div></div><div class="r">${amt(it)}${it.joint && it.src === 'r' ? `<div class="mute" style="font-weight:500">conjunto · a tua parte de ${fmt(it.total)}</div>` : it.pct != null && it.pct < 100 ? `<div class="mute" style="font-weight:500">${String(it.pct).replace('.', ',')}% de ${fmt(it.total)}</div>` : it.split > 1 ? `<div class="mute" style="font-weight:500">/${it.split} de ${fmt(it.total ?? it.amount * it.split)}</div>` : ''}</div></button>`;
   }
   return h + '</div>';
 }
@@ -1179,7 +1179,7 @@ function goalCard(p) {
   if (p.kind === 'spend') {
     const left = Math.max(0, p.target - c.spent);
     return `<div class="card goal spend"><button class="row" style="border:0;padding:0" data-act="plan" data-id="${p.id}"><div class="l">
-      <div><b>${esc(p.name)}</b>${KIND_TAG('spend')}${p.off ? '<span class="tag fut">só a pensar</span>' : ''}</div>
+      <div><b>${esc(p.name)}</b></div><div class="sub">${KIND_TAG('spend')}${p.off ? '<span class="tag fut">só a pensar</span>' : ''}</div>
       <div class="gbig">${fmt0(p.target)} <span class="mute">em ${ymLabel(p.end)}</span></div>
       ${impactLine(p)}
       <div class="mute">${c.left ? `daqui a ${c.left} ${c.left === 1 ? 'mês' : 'meses'} · entra na previsão de ${p.end.slice(0, 4)}` : 'mês do gasto já passou'}</div>
@@ -1189,7 +1189,7 @@ function goalCard(p) {
     </div></button></div>`;
   }
   return `<div class="card goal"><button class="row" style="border:0;padding:0" data-act="plan" data-id="${p.id}"><div class="l">
-    <div><b>${esc(p.name)}</b>${KIND_TAG('save')}</div>
+    <div><b>${esc(p.name)}</b></div><div class="sub">${KIND_TAG('save')}</div>
     <div class="mute">${ymShort(p.start)} → ${ymShort(p.end)}${p.annualReturn ? ` · ${String(p.annualReturn).replace('.', ',')}%/ano` : ''}</div>
     ${bar(c.saved, p.target, 'pou')}
     <div class="kv"><span>Juntado</span><b>${fmt0(c.saved)} de ${fmt0(p.target)}</b></div>
@@ -1519,7 +1519,7 @@ function vSettings() {
     <button class="btn" data-act="example">Carregar exemplo</button><button class="btn danger" data-act="reset">Apagar tudo</button></div>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
   </details>
-  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 67</div>`;
+  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 68</div>`;
 }
 
 /* ---------- Formulários ---------- */

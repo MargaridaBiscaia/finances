@@ -304,3 +304,7 @@ form[data-form="start"]+.mute{margin-top:6px}
 .chips>button{flex:0 1 auto;min-width:32px;padding:6px 8px}
 .chips .xpct{width:58px;flex:0 0 58px}
 @media (max-width:360px){.chips{gap:4px}.chips>button{min-width:28px;padding:5px 6px;font-size:13px}.chips .xpct{width:48px;flex:0 0 48px}.chips>.mute{font-size:12px}}
+.row .l .sub{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:2px}
+.row .l .sub .tag{margin-left:0}
+.goal .sub{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0}
+.goal .sub .tag{margin-left:0}
