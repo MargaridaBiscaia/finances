@@ -203,6 +203,11 @@ function monthItems(m) {
     const d = diffM(r.start, m);
     if (d < 0 || (r.end && diffM(m, r.end) < 0) || d % (r.freq || 1) || r.skips.includes(m) || r.offMonths.includes(+m.slice(5))) continue;
     const real = r.actuals[m], pending = r.variable && real == null;
+    if (r.joint && r.type === 'expense') {
+      const tot = r2(pending ? estimate(r, m) : (real ?? r.amount)), me = r.joint.paidBy === 'me';
+      out.push({ id: `r:${r.id}:${m}`, rid: r.id, date: `${m}-${pad(Math.min(r.day || 1, 28))}`, type: 'expense', amount: r2(tot * r.joint.share), total: tot, split: 1, categoryId: r.categoryId, note: r.name, accountId: me ? (r.accountId || '') : '__none', acctAmount: me ? tot : 0, toAccountId: '', src: 'r', pending, future: diffM(curYM(), m) > 0, joint: true, paidBy: r.joint.paidBy, share: r.joint.share });
+      continue;
+    }
     out.push({ id: `r:${r.id}:${m}`, rid: r.id, date: `${m}-${pad(Math.min(r.day || 1, 28))}`, type: r.type, amount: r2((pending ? estimate(r, m) : (real ?? r.amount)) / (r.split || 1)), split: r.split || 1, categoryId: r.categoryId, note: r.name, accountId: r.accountId || '', toAccountId: r.toAccountId || '', src: 'r', pending, future: diffM(curYM(), m) > 0 });
   }
   // Conjunto: a tua parte conta como gasto; a conta só mexe se pagaste tu (pelo valor total).
@@ -840,7 +845,7 @@ function openExtrato(opts = {}) {
       <select data-f="dest" class="xdest">${destOptions(r.type, r.dest)}</select>
       ${r.dest === 'xfer' ? `<div class="chips"><span class="mute">${r.type === 'expense' ? 'Vai para' : 'Vem de'}</span><select data-f="acc2" class="xdest" style="flex:1">${S.accounts.map(a => `<option value="${a.id}" ${a.id === r.acc2 ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></div>` : ''}
       ${r.dest === 'settle' ? `<div class="mute" style="margin-top:6px">${r.type === 'expense' ? `Pagaste a ${esc(partner())}` : `${esc(partner())} pagou-te`}: vai para o Conjunto como acerto.</div>` : ''}
-      ${r.dest === 'xfer' || r.dest === 'settle' ? '' : r.type === 'expense' && r.dest.startsWith('rec:') ? `<div class="chips"><span class="mute">Dividir</span>${[1, 2, 3, 4].map(n => `<button type="button" data-x="split" data-v="${n}" class="${r.split === n ? 'on' : ''}">${n}</button>`).join('')}<span class="mute">· confirma a tua parte no fixo</span></div>` : ''}
+      ${r.dest === 'xfer' || r.dest === 'settle' ? '' : r.type === 'expense' && r.dest.startsWith('rec:') && S.recurring.find(x => 'rec:' + x.id === r.dest)?.joint ? `<div class="mute" style="margin-top:6px">Fixo do Conjunto: confirma o total; a tua parte é ${pct(S.recurring.find(x => 'rec:' + x.id === r.dest).joint.share * 100)}.</div>` : r.type === 'expense' && r.dest.startsWith('rec:') ? `<div class="chips"><span class="mute">Dividir</span>${[1, 2, 3, 4].map(n => `<button type="button" data-x="split" data-v="${n}" class="${r.split === n ? 'on' : ''}">${n}</button>`).join('')}<span class="mute">· confirma a tua parte no fixo</span></div>` : ''}
       ${r.type === 'expense' && !r.dest.startsWith('rec:') && r.dest !== 'xfer' && r.dest !== 'settle' ? `${paidBy === 'partner' ? '' : `<div class="seg mini" style="margin-top:8px"><label><input type="radio" name="sc${i}" data-f="scope" value="pessoal" ${r.scope === 'pessoal' ? 'checked' : ''}><span>Pessoal</span></label><label><input type="radio" name="sc${i}" data-f="scope" value="conjunto" ${r.scope === 'conjunto' ? 'checked' : ''}><span>Conjunto</span></label></div>`}
         ${r.scope === 'pessoal' && paidBy !== 'partner' ? `<div class="chips"><span class="mute">Dividir</span>${[1, 2, 3, 4].map(n => `<button type="button" data-x="split" data-v="${n}" class="${r.split === n ? 'on' : ''}">${n}</button>`).join('')}<button type="button" data-x="split" data-v="pct" class="${pctMode ? 'on' : ''}">%</button>${pctMode ? `<input data-f="pct" inputmode="decimal" value="${r.pct}" class="xpct"><span class="mute">% é teu</span>` : ''}</div>`
         : `<div class="chips"><span class="mute">A tua parte</span>${[50, 100, 0].map(n => `<button type="button" data-x="share" data-v="${n}" class="${+r.share === n ? 'on' : ''}">${n}%</button>`).join('')}<input data-f="share" inputmode="decimal" value="${r.share}" class="xpct"><span class="mute">% · vai para Conjunto</span></div>`}` : ''}
@@ -866,6 +871,7 @@ function openExtrato(opts = {}) {
         if (saldoInfo) saldoInfo = { value: saldoInfo.saldo, date: saldoInfo.date };
         const split1 = lastSplit();
         rows = parsed.filter(r => r.date.slice(0, 7) >= firstYM()).map(r => ({ id: uid(), on: true, date: r.date, desc: r.desc, total: r.total, type: r.type, ...guessRow(r.desc, r.type, r.date.slice(0, 7)), ...(joint ? { scope: 'conjunto' } : {}), split: stmt ? 1 : split1, pct: 50, share: 50 }));
+        rows.forEach(r => { const rec = r.dest.startsWith('rec:') && S.recurring.find(x => 'rec:' + x.id === r.dest); if (rec && !rec.joint) r.split = rec.split || 1; });
         rows.forEach(refreshDup);
         draw();
       }
@@ -886,7 +892,7 @@ function openExtrato(opts = {}) {
         if (r.dest.startsWith('rec:')) {
           const rec = S.recurring.find(x => 'rec:' + x.id === r.dest);
           const mine = r.split === 'pct' ? total * num(r.pct) / 100 : total / (+r.split || 1);
-          if (rec) { rec.actuals[m] = r2(mine * (rec.split || 1)); rec.skips = rec.skips.filter(x => x !== m); nRec++; }
+          if (rec) { rec.actuals[m] = rec.joint ? total : r2(mine * (rec.split || 1)); rec.skips = rec.skips.filter(x => x !== m); nRec++; }
           continue;
         }
         let kind, obj;
@@ -932,7 +938,7 @@ function openExtrato(opts = {}) {
     if (fld === 'on') { r.on = e.target.checked; draw(); }
     else if (fld === 'date') { r.date = e.target.value; refreshDup(r); draw(); }
     else if (fld === 'type') { r.type = e.target.value; r.dest = guessRow(r.desc, r.type, r.date.slice(0, 7)).dest; refreshDup(r); draw(); }
-    else if (fld === 'dest') { r.dest = e.target.value; if (r.dest === 'xfer' && !r.acc2) r.acc2 = (S.accounts.find(a => a.id !== (f.elements.xacc?.value || defAcc())) || {}).id || ''; refreshDup(r); draw(); }
+    else if (fld === 'dest') { r.dest = e.target.value; { const rec = r.dest.startsWith('rec:') && S.recurring.find(x => 'rec:' + x.id === r.dest); if (rec && !rec.joint) r.split = rec.split || 1; } if (r.dest === 'xfer' && !r.acc2) r.acc2 = (S.accounts.find(a => a.id !== (f.elements.xacc?.value || defAcc())) || {}).id || ''; refreshDup(r); draw(); }
     else if (fld === 'acc2') { r.acc2 = e.target.value; }
     else if (fld === 'scope') { r.scope = e.target.value; draw(); }
     else if (fld === 'total') refreshDup(r);
@@ -975,9 +981,17 @@ const dupCard = d => `<div class="duppair"><div class="dupline"><span class="tag
 let jointMode = 'mes';
 const partner = () => S.joint.partner || 'André';
 // Positivo: o parceiro deve-te. Inclui todos os gastos e acertos até à data.
+// Fixos do Conjunto (renda, água…) de um mês, no mesmo formato dos gastos em conjunto.
+function jointFixed(m) {
+  return monthItems(m).filter(it => it.src === 'r' && it.joint).map(it => ({ id: it.id, rid: it.rid, month: m, date: it.date, desc: it.note, total: it.total, share: it.share, paidBy: it.paidBy, categoryId: it.categoryId, fixed: true, pending: it.pending }));
+}
+const jointMonth = m => [...S.joint.entries.filter(e => e.date.startsWith(m)), ...jointFixed(m)].sort((a, b) => b.date.localeCompare(a.date));
 function jointOwed(upto) {
   let o = 0;
   for (const e of S.joint.entries) if (!upto || e.date <= upto) o += e.paidBy === 'me' ? e.total * (1 - e.share) : -e.total * e.share;
+  const lim = upto || todayStr();
+  for (let m = firstYM(); diffM(m, lim.slice(0, 7)) >= 0; m = addM(m, 1))
+    for (const e of jointFixed(m)) if (!e.pending && e.date <= lim) o += e.paidBy === 'me' ? e.total * (1 - e.share) : -e.total * e.share;
   for (const s of S.joint.settlements) if (!upto || s.date <= upto) o += s.from === 'partner' ? -s.amount : s.amount;
   return r2(o);
 }
@@ -990,7 +1004,7 @@ function vJoint() {
   const P = partner();
   let h = `<div class="seg">${[['mes', 'Mês'], ['ano', 'Ano']].map(([v, l]) => `<label><input type="radio" name="jmode" value="${v}" ${jointMode === v ? 'checked' : ''} data-act="jmode"><span>${l}</span></label>`).join('')}</div>`;
   if (jointMode === 'ano') {
-    const y = +vm.slice(0, 4), list = S.joint.entries.filter(e => e.date.startsWith(y + '-')), t = jointTotals(list);
+    const y = +vm.slice(0, 4), list = MESES.flatMap((_, i) => jointMonth(`${y}-${pad(i + 1)}`)), t = jointTotals(list);
     h += `<div class="msel"><div class="mbar"><button data-act="jyprev" ${y <= +firstYM().slice(0, 4) ? 'disabled' : ''}>‹</button><span class="mlabel" style="cursor:default">${y}</span><button data-act="jynext">›</button></div></div>
       <div class="card hero"><h3>Gastos em conjunto em ${y}</h3><div class="big">${fmt0(t.all)}</div>
       <div class="grid2"><div class="stat"><small>Pagaste tu</small><b>${fmt0(t.me)}</b></div><div class="stat"><small>Pagou ${esc(P)}</small><b>${fmt0(t.him)}</b></div>
@@ -1000,7 +1014,7 @@ function vJoint() {
     h += `<div class="card"><h3>Por categoria</h3>${Object.entries(byC).sort((a, b) => b[1] - a[1]).map(([c, v]) => `<div class="kv"><span>${esc(catName(c))} <span class="mute">${pct(v / (t.all || 1) * 100)}</span></span><b>${fmt0(v)}</b></div>`).join('') || '<div class="mute">Sem gastos.</div>'}</div>`;
     return h;
   }
-  const list = S.joint.entries.filter(e => e.date.startsWith(vm)).sort((a, b) => b.date.localeCompare(a.date)), t = jointTotals(list);
+  const list = jointMonth(vm), t = jointTotals(list);
   const sets = S.joint.settlements.filter(s => s.date.startsWith(vm));
   const upto = vm === curYM() ? null : `${vm}-31`, owed = jointOwed(upto);
   h += msw() + `<div class="card hero"><h3>Este mês em conjunto</h3><div class="big">${fmt(t.all)}</div>
@@ -1010,7 +1024,7 @@ function vJoint() {
     <div class="mute">Conta tudo desde o início, incluindo acertos já feitos.</div>
     ${Math.abs(owed) >= 0.01 ? `<button class="btn pri wide" data-act="settle">Acertar contas</button>` : ''}</div>
     <div class="grid2b" style="margin:10px 0"><button class="btn" data-act="new-joint">+ Gasto</button><button class="btn" data-act="joint-list">+ Extrato / lista</button></div>`;
-  h += list.length || sets.length ? `<div class="card" style="padding:2px 14px">${list.map(e => `<button class="row" data-act="joint" data-id="${e.id}"><div class="l"><div>${esc(e.desc || catName(e.categoryId))}</div><div class="mute">${fmtDate(e.date)} · ${esc(catName(e.categoryId))} · ${e.paidBy === 'me' ? 'pagaste tu' : `pagou ${esc(P)}`}</div></div><div class="r">${fmt(e.total)}<div class="mute" style="font-weight:500">a tua parte ${fmt(e.total * e.share)}</div></div></button>`).join('')}
+  h += list.length || sets.length ? `<div class="card" style="padding:2px 14px">${list.map(e => `<button class="row" data-act="${e.fixed ? 'item' : 'joint'}" data-id="${e.id}"><div class="l"><div>${esc(e.desc || catName(e.categoryId))}${e.fixed ? `<span class="tag ${e.pending ? 'fut' : ''}">${e.pending ? 'fixo por confirmar' : 'fixo'}</span>` : ''}</div><div class="mute">${fmtDate(e.date)} · ${esc(catName(e.categoryId))} · ${e.paidBy === 'me' ? 'pagaste tu' : `pagou ${esc(P)}`}</div></div><div class="r">${fmt(e.total)}<div class="mute" style="font-weight:500">a tua parte ${fmt(e.total * e.share)}</div></div></button>`).join('')}
     ${sets.map(s => `<button class="row" data-act="settle-edit" data-id="${s.id}"><div class="l"><div>Acerto de contas <span class="tag">acerto</span></div><div class="mute">${fmtDate(s.date)} · ${s.from === 'partner' ? `${esc(P)} pagou-te` : `pagaste a ${esc(P)}`}</div></div><div class="r">⇄ ${fmt(s.amount)}</div></button>`).join('')}</div>` : '<div class="empty">Sem gastos em conjunto neste mês.</div>';
   h += `<div class="mute" style="text-align:center;margin-top:10px">Por agora esta página está só no teu telemóvel. <button class="btn small" data-act="jname">Mudar nome (${esc(P)})</button></div>`;
   return h;
@@ -1077,7 +1091,7 @@ function vMovMonth() {
     if (it.src === 'c') { h += `<button class="row" data-act="joint" data-id="${it.jid}"><div class="l"><div>${esc(it.note || catName(it.categoryId))}<span class="tag">conjunto</span></div><div class="mute">${esc(catName(it.categoryId))} · ${it.paidBy === 'me' ? 'pagaste tu' : `pagou ${esc(partner())}`}</div></div><div class="r">${amt(it)}<div class="mute" style="font-weight:500">a tua parte de ${fmt(it.total)}</div></div></button>`; continue; }
     if (it.src === 'cs') { h += `<button class="row" data-act="settle-edit" data-id="${it.sid}"><div class="l"><div>${esc(it.note)}<span class="tag">acerto</span></div><div class="mute">não conta como ganho nem gasto</div></div><div class="r">⇄ ${fmt(it.amount)}</div></button>`; continue; }
     if (it.type === 'transfer') { const an = id => S.accounts.find(a => a.id === id)?.name || '?'; h += `<button class="row" data-act="item" data-id="${it.id}"><div class="l"><div>${esc(it.note || 'Transferência')}<span class="tag">transferência</span></div><div class="mute">${esc(an(it.accountId || defAcc()))} → ${esc(an(it.toAccountId))}</div></div><div class="r">⇄ ${fmt(it.amount)}</div></button>`; continue; }
-    h += `<button class="row" data-act="item" data-id="${it.id}"><div class="l"><div>${esc(it.note || catName(it.categoryId))}${it.src === 'r' ? (it.pending ? `<span class="tag fut">${it.future ? 'previsão' : 'por confirmar'}</span>` : '<span class="tag">fixo</span>') : ''}</div><div class="mute">${esc(catName(it.categoryId))}${it.tripId ? ` · ${esc(S.trips.find(x => x.id === it.tripId)?.name || '')}` : ''}</div></div><div class="r">${amt(it)}${it.pct != null && it.pct < 100 ? `<div class="mute" style="font-weight:500">${String(it.pct).replace('.', ',')}% de ${fmt(it.total)}</div>` : it.split > 1 ? `<div class="mute" style="font-weight:500">/${it.split} de ${fmt(it.total ?? it.amount * it.split)}</div>` : ''}</div></button>`;
+    h += `<button class="row" data-act="item" data-id="${it.id}"><div class="l"><div>${esc(it.note || catName(it.categoryId))}${it.src === 'r' ? (it.pending ? `<span class="tag fut">${it.future ? 'previsão' : 'por confirmar'}</span>` : '<span class="tag">fixo</span>') : ''}</div><div class="mute">${esc(catName(it.categoryId))}${it.tripId ? ` · ${esc(S.trips.find(x => x.id === it.tripId)?.name || '')}` : ''}</div></div><div class="r">${amt(it)}${it.joint && it.src === 'r' ? `<div class="mute" style="font-weight:500">conjunto · a tua parte de ${fmt(it.total)}</div>` : it.pct != null && it.pct < 100 ? `<div class="mute" style="font-weight:500">${String(it.pct).replace('.', ',')}% de ${fmt(it.total)}</div>` : it.split > 1 ? `<div class="mute" style="font-weight:500">/${it.split} de ${fmt(it.total ?? it.amount * it.split)}</div>` : ''}</div></button>`;
   }
   return h + '</div>';
 }
@@ -1429,7 +1443,7 @@ function vSettings() {
     <button class="btn" data-act="example">Carregar exemplo</button><button class="btn danger" data-act="reset">Apagar tudo</button></div>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
   </details>
-  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 50</div>`;
+  <div class="mute" style="text-align:center;margin-top:16px">Piggle · versão 51</div>`;
 }
 
 /* ---------- Formulários ---------- */
@@ -1474,7 +1488,12 @@ function openRec(id, month) {
   const body = typeSeg(d.type) + field('Nome', `<input name="name" value="${esc(d.name)}" placeholder="ex.: Ginásio">`)
     + `<div class="seg">${[['0', 'Valor sempre igual'], ['1', 'Valor varia']].map(([v, l]) => `<label><input type="radio" name="variable" value="${v}" ${(d.variable ? '1' : '0') === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
     <div class="mute">"Valor varia" serve para salário, subsídio de alimentação, luz, água… A app estima o valor e pede-te para confirmares o real em cada mês.</div>`
-    + field('Valor total (€) — no caso de variar, é a estimativa inicial', moneyIn('amount', d.amount)) + splitSeg(d.split || 1)
+    + field('Valor total (€) — no caso de variar, é a estimativa inicial', moneyIn('amount', d.amount))
+    + `<div class="onlyexp"><div class="seg">${[['me', 'Só meu'], ['joint', `Conjunto com ${esc(partner())}`]].map(([v, l]) => `<label><input type="radio" name="jscope" value="${v}" ${(d.joint ? 'joint' : 'me') === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
+      <div class="jbox"><div class="seg">${[['me', 'Pago eu'], ['partner', `Paga ${esc(partner())}`]].map(([v, l]) => `<label><input type="radio" name="jpaid" value="${v}" ${(d.joint?.paidBy || 'me') === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
+      <div class="chips"><span class="mute">A tua parte</span>${[50, 100, 0].map(n => `<button type="button" data-m="jsh" data-v="${n}">${n}%</button>`).join('')}<input name="jshare" inputmode="decimal" value="${d.joint ? Math.round(d.joint.share * 1000) / 10 : 50}" class="xpct"><span class="mute">%</span></div>
+      <div class="mute">O valor acima é o total da conta. Só a tua parte conta como gasto teu; o resto entra nas contas com ${esc(partner())}.</div></div></div>
+    <div class="nojoint">${splitSeg(d.split || 1)}</div>`
     + field('Categoria', catSelect('categoryId', d.categoryId)) + newCatFields()
     + `<div class="f2">${field('Frequência', `<select name="freq">${Object.entries(FREQ).map(([k, v]) => `<option value="${k}" ${+k === d.freq ? 'selected' : ''}>${v}</option>`).join('')}</select>`)}${field('Dia do mês', `<input name="day" inputmode="numeric" value="${d.day}">`)}</div>`
     + accFields(d) + `<div class="f2">${field('Começa em', monthIn('start', d.start))}${field('Termina em (opcional)', monthIn('end', d.end || '', true))}</div>`
@@ -1484,6 +1503,7 @@ function openRec(id, month) {
     title: r ? 'Editar fixo' : 'Novo fixo', body,
     extra: (r && month ? `<button type="button" data-m="skip">Saltar ${ymShort(month)}</button>` : '') + (r ? '<button type="button" class="danger" data-m="del">Apagar</button>' : ''),
     handlers: {
+      jsh(b, f) { f.elements.jshare.value = b.dataset.v; },
       skip() { r.skips.push(month); closeModal(); commit(); },
       unskip(b) { r.skips = []; b.parentElement.remove(); save(); render(); },
       del() { if (confirm('Apagar este fixo? Deixa de aparecer em todos os meses, incluindo os passados. Para o terminar só a partir de agora, define antes a data de fim.')) { S.recurring = S.recurring.filter(x => x !== r); closeModal(); commit(); } }
@@ -1495,11 +1515,14 @@ function openRec(id, month) {
       if (!fd.start) { alert('Indica o mês de início.'); return false; }
       if (fd.end && diffM(fd.start, fd.end) < 0) { alert('O fim tem de ser depois do início.'); return false; }
       const categoryId = resolveCat(fd); if (!categoryId) return false;
-      const o = { ...accPick({ ...fd, categoryId: fd.categoryId }), split: +fd.split || 1, offMonths: [...f.querySelectorAll('input[name=off]:checked')].map(x => +x.value), name: fd.name.trim(), type: fd.type, amount: r2(amount), categoryId, freq: +fd.freq, day: Math.min(31, Math.max(1, Math.round(num(fd.day)) || 1)), start: fd.start, end: fd.end || null, variable: fd.variable === '1' };
+      const jt = fd.type === 'expense' && fd.jscope === 'joint' ? { paidBy: fd.jpaid || 'me', share: Math.min(100, Math.max(0, num(fd.jshare))) / 100 } : null;
+      const o = { joint: jt, ...accPick({ ...fd, categoryId: fd.categoryId }), split: jt ? 1 : (+fd.split || 1), offMonths: [...f.querySelectorAll('input[name=off]:checked')].map(x => +x.value), name: fd.name.trim(), type: fd.type, amount: r2(amount), categoryId, freq: +fd.freq, day: Math.min(31, Math.max(1, Math.round(num(fd.day)) || 1)), start: fd.start, end: fd.end || null, variable: fd.variable === '1' };
       if (r) Object.assign(r, o); else S.recurring.push({ id: uid(), skips: [], actuals: {}, ...o });
       commit();
     }
   });
+  const upJ = () => { const exp = f.elements.type.value === 'expense', jo = exp && f.elements.jscope?.value === 'joint'; f.querySelector('.onlyexp').hidden = !exp; f.querySelector('.jbox').hidden = !jo; f.querySelector('.nojoint').hidden = jo; };
+  f.addEventListener('change', upJ); upJ();
   wireAcc(f);
   wireSplit(f);
   wireNewCat(f); wireTypeCat(f);
@@ -1508,8 +1531,8 @@ function openRec(id, month) {
 function openConfirm(r, m) {
   const real = r.actuals[m], est = estimate(r, m);
   const body = `<div class="mute">${ymLabel(m)} · ${esc(catName(r.categoryId))}</div>
-    ${field(real == null ? `Valor ${r.split > 1 ? 'total ' : ''}real (estimativa: ${fmt(est)})` : `Valor ${r.split > 1 ? 'total ' : ''}real`, moneyIn('amount', real ?? est, true))}
-    ${r.split > 1 ? `<div class="mute" id="cshare"></div>` : ''}
+    ${field(real == null ? `Valor ${r.split > 1 || r.joint ? 'total ' : ''}real (estimativa: ${fmt(est)})` : `Valor ${r.split > 1 || r.joint ? 'total ' : ''}real`, moneyIn('amount', real ?? est, true))}
+    ${r.split > 1 || r.joint ? `<div class="mute" id="cshare"></div>` : ''}
     ${real != null ? `<div class="mute">Confirmado. A estimativa para este mês era ${fmt(est)}.</div>` : ''}`;
   const f = openModal({
     title: r.name, body, submitLabel: 'Confirmar',
@@ -1521,7 +1544,7 @@ function openConfirm(r, m) {
     },
     submit(fd) { const a = num(fd.amount); if (a < 0) { alert('O valor não pode ser negativo.'); return false; } r.actuals[m] = r2(a); commit(); }
   });
-  if (r.split > 1) { const up = () => { $('#cshare').innerHTML = `Dividido por ${r.split}: a tua parte é <b>${fmt(num(f.elements.amount.value) / r.split)}</b>`; }; f.elements.amount.addEventListener('input', up); up(); }
+  if (r.split > 1 || r.joint) { const up = () => { $('#cshare').innerHTML = r.joint ? `Total da conta. A tua parte (${pct(r.joint.share * 100)}) é <b>${fmt(num(f.elements.amount.value) * r.joint.share)}</b>; ${r.joint.paidBy === 'me' ? `${esc(partner())} fica a dever-te o resto` : `deves a tua parte a ${esc(partner())}`}.` : `Dividido por ${r.split}: a tua parte é <b>${fmt(num(f.elements.amount.value) / r.split)}</b>`; }; f.elements.amount.addEventListener('input', up); up(); }
   setTimeout(() => { f.elements.amount.focus(); f.elements.amount.select(); }, 60);
 }
 

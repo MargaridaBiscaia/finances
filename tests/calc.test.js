@@ -148,6 +148,15 @@ test('Extrato Santander (PDF): reconstrói a ordem pelos saldos e alinha com as 
   return [[r.length, 7], [r[0].total, 68.34], [r[1].total, 24.97], [r[1].desc === 'Loja A Lisboa' ? 1 : 0, 1], [r[2].desc === 'Ginasio X' ? 1 : 0, 1], [r[3].total, 100], [r[5].type === 'income' ? 1 : 0, 1], [r[6].desc === 'Galp Lisboa' ? 1 : 0, 1], [r[6].saldo, 2388.74]];
 `);
 
+test('Fixo do Conjunto: renda 800 paga por ti a meias → gasto teu 400, conta −800, o outro deve 400', `
+  S = normalize(${base});
+  const r = S.recurring.find(x => x.id === 'renda'); r.amount = 800; r.joint = { paidBy: 'me', share: 0.5 }; r.accountId = 'san';
+  S.accounts.find(x => x.id === 'san').snapshots.push({ id: 's1', date: '2026-03-01', value: 1000, at: 0 });
+  // a renda é fixa desde janeiro: jan + fev + mar = 3 × 400 = 1200 em dívida do outro
+  MEMO.clear(); const s = summary('2026-03'), item = monthItems('2026-03').find(i => i.rid === 'renda');
+  return [[s.consumo, 400], [item.total, 800], [accValue(S.accounts.find(x => x.id === 'san'), '2026-03-10'), 200], [jointOwed('2026-03-31'), 1200], [jointFixed('2026-03').length, 1]];
+`);
+
 test('Juntar ficheiro duas vezes não duplica', `
   S = normalize(${base}); window.alert = () => {}; window.confirm = () => true;
   const d = { piggleMerge: true, transactions: [{ id: 'x1', type: 'expense', total: 10, split: 1, amount: 10, date: '2026-03-01', cat: { name: 'Compras' } }], recurring: [] };
